@@ -1,4 +1,5 @@
 extends Control
+const DeviceProfile=preload("res://scripts/device_profile.gd")
 const Notice = preload("res://scripts/ui/native_phone_notice.gd")
 var feedback_paper := Notice.card_style()
 var feedback_paragraph := TextParagraph.new()
@@ -210,7 +211,7 @@ func _ready() -> void:
 	# views that do not mount the shell's world SubViewport.
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	NativeUi.enable_scale_aware_text(self)
-	touch_controls = DisplayServer.is_touchscreen_available()
+	touch_controls = DeviceProfile.uses_touch_controls()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_ALL
 	worlds = JSON.parse_string(FileAccess.get_file_as_string("res://data/worlds.json")).worlds
@@ -1748,7 +1749,13 @@ func _gui_input(event: InputEvent) -> void:
 	if is_instance_valid(native_dorm):native_dorm.observe_input(event)
 	if capture_mode or _scene_presentation_blocks() or _shell_input_blocked(): return
 	if is_instance_valid(host_node) and is_instance_valid(host_node.get("world_effect")) and host_node.world_effect.get_meta("blocks_input",false): return
-	if _mobile_stick_input(event):accept_event();return
+	# A first finger on a mouse-first screen must still reach the object it tapped.
+	var had_touch_controls := touch_controls
+	touch_controls = DeviceProfile.touch_controls_after(touch_controls, event)
+	if had_touch_controls != touch_controls:
+		if not touch_controls: _release_mobile_stick()
+		queue_redraw()
+	if had_touch_controls and touch_controls and _mobile_stick_input(event):accept_event();return
 	if _library_book_input(event):accept_event();return
 	if _kayak_mouse_input(event): accept_event(); return
 	if (mobile_exploration or touch_controls or event is InputEventScreenTouch or event is InputEventScreenDrag) and _mobile_exploration_input(event): return
@@ -2161,7 +2168,7 @@ func mobile_control_metrics() -> Dictionary:
 	return metrics
 
 func _mobile_stick_available() -> bool:
-	return mobile_exploration and kayak==null and not capture_mode and is_visible_in_tree() and not _scene_presentation_blocks() and not _shell_input_blocked() and (scene_id!="dorm_hub" or bool(State.d.actOne.get("controlsInstalled",false)))
+	return touch_controls and mobile_exploration and kayak==null and not capture_mode and is_visible_in_tree() and not _scene_presentation_blocks() and not _shell_input_blocked() and (scene_id!="dorm_hub" or bool(State.d.actOne.get("controlsInstalled",false)))
 
 func mobile_stick_rect() -> Rect2:
 	if mobile_stick_id>=0:return mobile_stick_bounds
@@ -2179,6 +2186,7 @@ func _release_mobile_stick() -> void:
 	if is_instance_valid(mobile_stick_visual):mobile_stick_visual.queue_redraw()
 
 func _mobile_stick_input(event: InputEvent) -> bool:
+	if event.device==InputEvent.DEVICE_ID_EMULATION:return false
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):return false
 	# Locomotion holds one owner. Other scene fingers cannot turn a held
 	# movement into a camera gesture or queue an object tap on release.
@@ -2332,7 +2340,6 @@ func _mobile_exploration_input(event: InputEvent) -> bool:
 	# Only the painted locomotion stick reserves a movement surface. Objects
 	# outside it retain direct interaction, with no confirmation button.
 	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device==-1:return true
-	if _mobile_stick_input(event):accept_event();return true
 	if event is InputEventKey and event.pressed and scene_id != "campus_bootstrap": _cancel_floor_route()
 	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_RIGHT or event.button_mask & MOUSE_BUTTON_MASK_MIDDLE):
 		direct_gestures.cancel();_mobile_pan(event.relative);accept_event();return true
@@ -2350,7 +2357,7 @@ func _mobile_exploration_input(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion and direct_gestures.pointers.has(-999):
 		_direct_gesture_action(direct_gestures.drag(-999,event.position,_direct_gesture_context(),State.d));accept_event();return true
 	if event is InputEventScreenTouch:
-		touch_controls=true;_input_kind="touch"
+		_input_kind="touch"
 		if event.pressed:
 			var role := _direct_touch_role(event.position)
 			if role == "furniture" or scene_id != "campus_bootstrap": _cancel_floor_route()

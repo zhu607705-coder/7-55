@@ -11,8 +11,9 @@ func run() -> void:
 		await tap_ground(goal)
 		var position:Vector2=shell.world.player
 		var geometry:Rect2=shell.world_view.get_global_rect()
+		await click(shell.inventory_handle)
 		await click(await reveal("rightArrow"))
-		check(shell.inventory_dock.visible and not shell.inventory_handle.visible and shell.world_view.get_global_rect()==geometry and shell.world.player==position,"inline item use leaves the world transform and actor unchanged")
+		check(shell.inventory_dock.visible and shell.inventory_handle.visible and shell.world_view.get_global_rect()==geometry and shell.world.player==position,"inline item use leaves the world transform and actor unchanged")
 		await cancel_floor_touch(source_screen(goal))
 		await tap_ground(goal);await walk_route(goal)
 		await tap_ground(goal);position=shell.world.player

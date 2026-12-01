@@ -103,6 +103,8 @@ var inventory_scroll: ScrollContainer
 var inventory_dock_rect := Rect2()
 var inventory_handle: Button
 var compact_inventory_open := false
+var world_bag_scene := ""
+var world_bag_style: StyleBoxFlat
 var compact_world_contract := false
 var media_host: Node
 var battery_prank: Control
@@ -357,7 +359,8 @@ func _build_shell() -> void:
 		# Main queues State feedback; a standalone world retains its fallback.
 		State.feedback.disconnect(world._receive_feedback)
 	inventory_dock = PanelContainer.new()
-	inventory_dock.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	world_bag_style=NativeUi.box(Color("70503B"),Color("A1744E"),1,5,Vector2(6,6))
+	inventory_dock.add_theme_stylebox_override("panel",world_bag_style)
 	add_child(inventory_dock)
 	var inventory_row := HBoxContainer.new()
 	inventory_dock.add_child(inventory_row)
@@ -371,6 +374,8 @@ func _build_shell() -> void:
 	inventory_scroll.add_child(inventory_buttons)
 	inventory_handle=preload("res://scripts/ui/world_phone_launcher.gd").new()
 	inventory_handle.set("glyph","bag")
+	inventory_handle.set("loose_object",true)
+	inventory_handle.toggle_mode=true
 	inventory_handle.pressed.connect(_toggle_world_inventory)
 	inventory_handle.name="WorldInventoryHandle"
 	inventory_handle.autowrap_mode=TextServer.AUTOWRAP_OFF
@@ -392,6 +397,9 @@ func _build_shell() -> void:
 	voice_player = AudioStreamPlayer.new()
 	add_child(voice_player)
 	mobile_back = preload("res://scripts/ui/world_phone_launcher.gd").new()
+	mobile_back.set("loose_object",true)
+	mobile_back.tooltip_text="打开手机"
+	mobile_back.accessibility_name=mobile_back.tooltip_text
 	mobile_back.pressed.connect(_show_phone_surface)
 	mobile_back.name = "WorldPhoneButton"
 	add_child(mobile_back)
@@ -767,14 +775,9 @@ func _layout() -> void:
 	world_frame.visible = mobile_world and not fitted_activity and not opening
 	world_viewport.gui_disable_input = not world_frame.visible
 	mobile_back.visible=world_frame.visible and not is_instance_valid(active_game)
-	world_tasks.visible=mobile_back.visible
-	world_mode.visible=mobile_back.visible and mode_unlocked
-	var inventory_available:=_inventory_dock_available() and not is_instance_valid(active_game)
 	var authored_world := _authored_world_contract()
 	var compact:bool=mobile_world and compact_layout and not authored_world
 	compact_world_contract=compact
-	inventory_handle.hide()
-	inventory_dock.visible=world_frame.visible and inventory_available
 	var world_extent:=Vector2(960,540)
 	var border:StyleBoxFlat=world_frame.get_theme_stylebox("panel")
 	var margin:=2.0 if compact else 10.0
@@ -800,32 +803,7 @@ func _layout() -> void:
 	if world_frame.visible:
 		_configure_world_surface(world_extent,margin,compact)
 		play_rect=get_global_transform().affine_inverse()*world_view.get_global_rect()
-	# Keep the established touch target on small displays and let desktop
-	# chrome grow with the same game surface as the text above it.
-	var chrome_scale:=maxf(1,WorldOverlay.ui_scale(play_rect.size))
-	for control: Control in [mobile_back,world_tasks,world_mode,inventory_handle,inventory_dock]:
-		control.scale=Vector2.ONE*chrome_scale
-	var row_y:=play_rect.end.y-52*chrome_scale
-	mobile_back.position=play_rect.end-Vector2.ONE*(44*chrome_scale+8)
-	mobile_back.size=Vector2(44,44)
-	world_tasks.position=mobile_back.position-Vector2(104 if world_mode.visible else 52,0)*chrome_scale
-	world_tasks.size=Vector2(44,44)
-	world_mode.position=mobile_back.position-Vector2(52,0)*chrome_scale
-	world_mode.size=Vector2(44,44)
-	world_mode.set("glyph","dark" if State.d.native.mode=="dark" else "light")
-	world_mode.tooltip_text=State.mode_label()
-	world_mode.accessibility_name=world_mode.tooltip_text
-	world_mode.queue_redraw()
-	inventory_dock.position=Vector2(play_rect.position.x+8*chrome_scale,row_y)
-	inventory_dock.size=Vector2(maxf(44,(world_tasks.position.x-inventory_dock.position.x)/chrome_scale-8),44)
-	# Retained for old callers; no visible bag button and no layout side effect.
-	inventory_handle.position=inventory_dock.position
-	inventory_handle.size=Vector2(44,44)
-	var dock_rect:=inventory_dock.get_global_rect()
-	if dock_rect!=inventory_dock_rect:
-		for button in inventory_buttons.get_children(): button.cancel_gesture()
-		inventory_dock_rect=dock_rect
-	_sync_inventory_dock_input()
+	_layout_world_bag(play_rect,mode_unlocked)
 	if is_instance_valid(battery_prank):
 		battery_prank.position=phone.position if phone.visible else world_frame.position
 		battery_prank.scale=phone.scale if phone.visible else world_frame.scale
@@ -849,6 +827,52 @@ func _layout() -> void:
 	_sync_selected_world_overlay()
 	_layout_phone_reading_gutters()
 	if world_frame.visible and not authored_world: world.fit_library_camera(safe_extent)
+
+func _layout_world_bag(play_rect:Rect2,mode_unlocked:bool) -> void:
+	var scene:=str(State.d.native.scene) if mobile_world else ""
+	if scene!=world_bag_scene: compact_inventory_open=false
+	world_bag_scene=scene
+	var opened:=mobile_back.visible and compact_inventory_open
+	inventory_handle.visible=mobile_back.visible
+	inventory_handle.set_pressed_no_signal(compact_inventory_open)
+	inventory_handle.tooltip_text="收起随身书包" if compact_inventory_open else "打开随身书包"
+	inventory_handle.accessibility_name=inventory_handle.tooltip_text
+	inventory_handle.focus_next=inventory_handle.get_path_to(world_tasks) if opened else NodePath()
+	world_tasks.visible=opened
+	world_mode.visible=opened and mode_unlocked
+	inventory_dock.visible=opened
+	var items_available:=_inventory_dock_available()
+	inventory_scroll.visible=items_available
+	# Keep the established touch target on small displays and let desktop
+	# chrome grow with the same game surface as the text above it.
+	var chrome_scale:=maxf(1,WorldOverlay.ui_scale(play_rect.size))
+	for control: Control in [mobile_back,world_tasks,world_mode,inventory_handle,inventory_dock]:
+		control.scale=Vector2.ONE*chrome_scale
+	mobile_back.position=play_rect.end-Vector2.ONE*(44*chrome_scale+8)
+	mobile_back.size=Vector2(44,44)
+	inventory_handle.position=mobile_back.position-Vector2(52,8)*chrome_scale
+	inventory_handle.size=Vector2(52,52)
+	var controls_width:=102.0 if mode_unlocked else 54.0
+	world_bag_style.content_margin_left=controls_width
+	var pocket_right:=inventory_handle.position.x-5*chrome_scale
+	var slot_width:=float(48*inventory_buttons.get_child_count()-4) if items_available else 0.0
+	var pocket_width:=minf(controls_width+6+slot_width,(pocket_right-play_rect.position.x-8)/chrome_scale)
+	inventory_dock.position=Vector2(pocket_right-pocket_width*chrome_scale,mobile_back.position.y-6*chrome_scale)
+	inventory_dock.size=Vector2(pocket_width,56)
+	# World framing uses this established y anchor for the lower safe edge.
+	world_tasks.position=inventory_dock.position+Vector2(6,6)*chrome_scale
+	world_tasks.size=Vector2(44,44)
+	world_mode.position=inventory_dock.position+Vector2(54,6)*chrome_scale
+	world_mode.size=Vector2(44,44)
+	world_mode.set("glyph","dark" if State.d.native.mode=="dark" else "light")
+	world_mode.tooltip_text=State.mode_label()
+	world_mode.accessibility_name=world_mode.tooltip_text
+	world_mode.queue_redraw()
+	var dock_rect:=inventory_dock.get_global_rect()
+	if dock_rect!=inventory_dock_rect:
+		for button in inventory_buttons.get_children(): button.cancel_gesture()
+		inventory_dock_rect=dock_rect
+	_sync_inventory_dock_input()
 
 func _layout_phone_reading_gutters() -> void:
 	if not is_instance_valid(page_body) or not is_instance_valid(phone_chrome):return
@@ -1856,8 +1880,13 @@ func _show_apps() -> void:
 	State.open_page("phone_home")
 
 func _toggle_world_inventory() -> void:
-	# Legacy queued callers cannot resize the world or expose a second bag.
-	return
+	if not inventory_handle.is_visible_in_tree() or _inventory_dock_input_blocked(): return
+	_cancel_surface_gestures(true)
+	compact_inventory_open=not compact_inventory_open
+	var play_rect:=get_global_transform().affine_inverse()*world_view.get_global_rect()
+	_layout_world_bag(play_rect,State.mode_switch_unlocked())
+	if compact_inventory_open: inventory_handle.grab_focus()
+	else: _focus_world_surface()
 
 func _inventory_dock_available() -> bool:
 	return inventory_buttons.get_child_count()>0 and not (State.d.flags.checkinDone and not State.d.actOne.inventoryRecovered)
@@ -1949,15 +1978,18 @@ func _inspect_item(item: Dictionary) -> void:
 	# Item dialogs live outside the phone tree; their UI still uses its flat controls.
 	modal_panel.set_meta("phone_ui_scope",true)
 	inspected_item_id=str(item.get("id",""))
+	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/native/item_catalog.json"))
+	var entry: Dictionary = catalog.get(str(item.id),{}) if catalog is Dictionary else {}
+	var document: Dictionary = entry.get("document",{})
+	if inspected_item_id=="bagNonPersonProof":
+		_show_library_proof(box,document)
+		return
 	if is_instance_valid(phone_chrome):
 		var artwork_row:=CenterContainer.new()
 		artwork_row.custom_minimum_size.y=84
 		box.add_child(artwork_row)
 		var icon:Control=phone_chrome._make_icon(artwork_row,inspected_item_id,56)
 		icon.custom_minimum_size=Vector2(56,56)
-	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/native/item_catalog.json"))
-	var entry: Dictionary = catalog.get(str(item.id),{}) if catalog is Dictionary else {}
-	var document: Dictionary = entry.get("document",{})
 	var description := str(item.get("desc","")) # Canonical observation prose; never derive hints from uses[].target
 	if not document.is_empty():
 		description = str(document.get("heading",item.name))+"\n\n"
@@ -1967,6 +1999,43 @@ func _inspect_item(item: Dictionary) -> void:
 	text.name="InventoryObservation"
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
+
+func _show_library_proof(box: VBoxContainer,document: Dictionary) -> void:
+	var fields:=GridContainer.new()
+	fields.name="LibraryProofFields"
+	fields.columns=2
+	fields.add_theme_constant_override("h_separation",16)
+	fields.add_theme_constant_override("v_separation",8)
+	box.add_child(fields)
+	for field:Dictionary in document.fields:
+		var caption:=_label(str(field.label),15,Color("766B58"))
+		caption.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		fields.add_child(caption)
+		var value:=_label(str(field.value),17)
+		value.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		value.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		if field.label=="认证结论":
+			var seal:=PanelContainer.new()
+			seal.name="LibraryProofSeal"
+			seal.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+			seal.add_theme_stylebox_override("panel",NativeUi.box(Color.TRANSPARENT,Color("8B3F35"),1,0,Vector2(10,3)))
+			value.autowrap_mode=TextServer.AUTOWRAP_OFF
+			value.add_theme_color_override("font_color",Color("8B3F35"))
+			fields.add_child(seal)
+			seal.add_child(value)
+		else: fields.add_child(value)
+	var divider:=HSeparator.new()
+	var rule:=StyleBoxLine.new()
+	rule.color=Color("B7AA92")
+	divider.add_theme_stylebox_override("separator",rule)
+	box.add_child(divider)
+	var body:=_label("\n".join(document.body),17)
+	body.name="InventoryObservation"
+	body.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(body)
+	var issuer:=_label(str(document.footer),14,Color("766B58"))
+	issuer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(issuer)
 
 func _show_inventory() -> void:
 	var box := _modal_base("物品","notebook")
@@ -2905,9 +2974,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		var focused := get_viewport().gui_get_focus_owner()
-		if event.keycode==KEY_ESCAPE and mobile_world and is_instance_valid(focused) and inventory_buttons.is_ancestor_of(focused):
-			get_viewport().gui_release_focus()
-			_focus_world_surface()
+		if event.keycode==KEY_ESCAPE and mobile_world and compact_inventory_open and not _inventory_dock_input_blocked() and not get_viewport().gui_is_dragging():
+			_toggle_world_inventory()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_P and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed and not (focused is LineEdit or focused is TextEdit):
@@ -3111,6 +3179,8 @@ func _capture_world(config: Dictionary) -> void:
 	State.act(str(config.get("on_success","c3_journal_capture_result")),session)
 
 func _reset_runtime_presentations() -> void:
+	compact_inventory_open=false
+	world_bag_scene=""
 	if is_instance_valid(phone_chrome): phone_chrome.finish_task_intro()
 	if is_instance_valid(battery_prank): battery_prank.reset()
 	_clear_notice_presentations()

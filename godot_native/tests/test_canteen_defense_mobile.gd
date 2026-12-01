@@ -62,6 +62,7 @@ func run() -> void:
 		var story_before:=JSON.stringify(state.d)
 		await tap(game.start_button)
 		check(game.running and not game.start_button.visible,"real touch starts activity "+str(view))
+		check(game.touch_controls and game.hint.text.contains("摇杆"),"touch start reveals the movement stick and its matching instruction")
 		var stick: Vector2=game.stick_center
 		finger_event(stick,0,true); finger_drag(stick+Vector2(45,0),0)
 		var start: Vector2=game.model.player
@@ -116,6 +117,7 @@ func run() -> void:
 		check(not is_instance_valid(shell.active_game) and shell.world_frame.visible and shell.mobile_back.visible,"exit restores exploration controls")
 	# Desktop restores unchanged authored dimensions after responsive use.
 	var desktop: Control=await open_activity(Vector2i(1440,900))
+	check(not desktop.touch_controls and not desktop.hint.text.contains("摇杆"),"desktop defense starts with its real keyboard and mouse instructions")
 	check(not desktop.compact_layout and desktop.size==Vector2(960,540),"desktop retains authored960x540 canvas")
 	check(desktop.pause_button.get_rect().is_equal_approx(Rect2(702,14,76,40*16.0/14.0)) and desktop.dash_button.get_rect()==Rect2(793,445,141,68),"desktop authored anchors and larger lg minimum key height preserved")
 	check(not shell.phone.visible and not shell.world_frame.visible,"desktop phone/world hidden while defense owns scene")

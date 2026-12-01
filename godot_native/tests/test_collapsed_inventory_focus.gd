@@ -40,7 +40,7 @@ func fixture() -> void:
 	shell.mobile_world=true; shell.compact_inventory_open=false; shell._refresh(); await frames(5)
 	shell.world.set_process(false); shell.world._process(0); shell.world.grab_focus()
 	check(shell.world.can_stand(shell.world.player) and shell.world.nearby.get("id","")!="entrance_record","fixture starts on valid floor outside record radius",shell.world.player)
-	check(not shell.inventory_handle.visible and shell.inventory_dock.visible,"compact fixture directly exposes its item row")
+	check(shell.inventory_handle.visible and not shell.inventory_dock.visible,"compact fixture starts with its bag closed")
 func walk_to_record() -> void:
 	var before:Vector2=shell.world.player
 	await key(KEY_W,true)
@@ -51,10 +51,11 @@ func walk_to_record() -> void:
 func try_record() -> void:
 	await press(KEY_SPACE)
 	check(shell.world.library_gate.snapshot().lanes[0].phase=="scanning" and not is_instance_valid(shell.modal),"next Space swipes at the nearby reader through normal interaction")
-	check(not shell.inventory_handle.visible,"reader interaction never restores the obsolete bag switch")
+	check(shell.inventory_handle.visible and not shell.inventory_dock.visible,"reader interaction does not open the bag")
 	check(not state.d.ui.libraryFinalsPuzzle.entranceRecordRead and not state.d.ui.libraryFinalsPuzzle.backpackInspected,"unread swipe preserves the evidence and later story gates")
-func inline_keyboard() -> void:
+func bag_keyboard() -> void:
 	await fixture()
+	await click(shell.inventory_handle)
 	var view_before:Rect2=shell.world_view.get_global_rect()
 	var camera_before:Vector2=shell.world.camera
 	var item:Control=shell.inventory_buttons.get_child(0)
@@ -71,14 +72,15 @@ func inline_keyboard() -> void:
 	await press(KEY_ESCAPE)
 	check(root.gui_get_focus_owner()==null and shell.world.has_focus(),"Escape returns item focus to world movement")
 	await walk_to_record();await try_record()
-func legacy_callback() -> void:
+func bag_round_trip() -> void:
 	await fixture()
 	var view_before:Rect2=shell.world_view.get_global_rect()
 	var count:=actions.size()
-	shell.inventory_handle.pressed.emit();await frames()
-	check(shell.inventory_dock.visible and not shell.inventory_handle.visible,"queued legacy bag callback leaves permanent items visible")
-	check(shell.world_view.get_global_rect()==view_before and shell.world.has_focus() and root.gui_get_focus_owner()==null,"legacy callback cannot resize map or steal keyboard focus")
-	check(actions.size()==count,"legacy callback submits no story action")
+	await click(shell.inventory_handle)
+	check(shell.inventory_dock.visible and shell.inventory_handle.visible,"visible bag opens on press")
+	await click(shell.inventory_handle)
+	check(not shell.inventory_dock.visible and shell.world_view.get_global_rect()==view_before and shell.world.has_focus(),"closing never resizes the map and returns world focus")
+	check(actions.size()==count,"bag round trip submits no story action")
 func assert_blocked(label: String) -> void:
 	shell._sync_inventory_dock_input()
 	var owner=root.gui_get_focus_owner(); var world_owner=shell.world_viewport.gui_get_focus_owner(); var count:=actions.size()
@@ -86,7 +88,9 @@ func assert_blocked(label: String) -> void:
 		check(item.disabled,"guard disables actual inline item: "+label)
 	# Exercise the actual connected callback too, as if a queued signal arrived
 	# after the blocker opened. It may relayout but must never steal focus.
-	shell.compact_inventory_open=true; shell.inventory_handle.pressed.emit(); await frames()
+	var was_open:bool=shell.compact_inventory_open
+	shell.inventory_handle.pressed.emit(); await frames()
+	check(shell.compact_inventory_open==was_open,"blocker prevents changing the bag state: "+label)
 	check(root.gui_get_focus_owner()==owner and shell.world_viewport.gui_get_focus_owner()==world_owner,"collapse callback preserves blocker focus: "+label)
 	check(actions.size()==count,"collapse callback does not submit story action: "+label)
 	shell._resume_canteen_defense_after_reset(); await frames()
@@ -186,8 +190,8 @@ func run() -> void:
 	state.action_completed.connect(func(id,_before,_after,_result):actions.append(id))
 	for dimensions in [Vector2i(390,844),Vector2i(430,860),Vector2i(844,390)]:
 		root.size=dimensions; shell.size=Vector2(dimensions); await frames()
-		case_name=str(dimensions)+"/inline-keyboard";await inline_keyboard()
-		case_name=str(dimensions)+"/legacy-callback";await legacy_callback()
+		case_name=str(dimensions)+"/bag-keyboard";await bag_keyboard()
+		case_name=str(dimensions)+"/bag-round-trip";await bag_round_trip()
 		case_name=str(dimensions)+"/guards"; await guards()
 	await subviewport_focus()
 	await imported_world_keyboard()

@@ -110,7 +110,8 @@ func fixture(dimensions: Vector2i) -> void:
 	await click(shell.find_child("Cc98GamepadReturn",true,false));await frames(6)
 	shell.world.set_process(false)
 	check(state.d.native.scene=="dorm_hub" and shell.world_frame.visible,"actual return opens dorm world")
-	check(not shell.inventory_handle.visible and shell.inventory_dock.visible,"items are directly available without a bag toggle")
+	check(shell.inventory_handle.visible and not shell.inventory_dock.visible,"entering the world leaves the bag closed")
+	await click(shell.inventory_handle)
 	check(shell.world_view.get_global_rect().encloses(shell.inventory_dock.get_global_rect()),"inline items stay inside the actual game image")
 	check(shell.inventory_dock.visible and not slot("gamepad").disabled,"world owns a visible enabled item source")
 	var rendered: Rect2 = root.get_final_transform()*shell.world_view.get_global_rect()
@@ -178,7 +179,7 @@ func run() -> void:
 		check(slot("gamepad")==null or slot("gamepad").disabled,"authored opening narrative blocks inventory")
 		state.d=state.initial();state.d.native.chapter=3;state.d.native.scene="canteen_interior";state.d.native.page="c3_canteen"
 		state.d.canteenHunt.active=true;state.d.canteenHunt.phase="tray_search";state.d.canteenHunt.entryPaperEscaped=true
-		state.d.items.campusCard=true;state.d.runtimeMode="rpg";shell.mobile_world=true;shell.compact_inventory_open=true;shell._refresh();await frames()
+		state.d.items.campusCard=true;state.d.runtimeMode="rpg";shell.mobile_world=true;shell._refresh();await frames();await click(shell.inventory_handle)
 		shell.world.player=Vector2(1466,608);shell.world._sync_player()
 		state.act("c3_target:auntie");await frames();var story:RefCounted=state.get_c3_narrative_session()
 		check(story!=null and not story.blocks_movement() and state.story_input_locked(),"ordinary authored C3 dialogue locks interaction while permitting movement")
@@ -213,8 +214,9 @@ func run() -> void:
 			check(shell.world.player.distance_to(before)>0 and Gesture.touch_owner()==null and not root.gui_is_dragging(),"desktop keyboard remains independent of inventory drag")
 		if dimensions.x<1100:
 			var before_rect:Rect2=shell.world_view.get_global_rect()
-			shell._toggle_world_inventory();await frames()
-			check(shell.inventory_dock.visible and not shell.inventory_handle.visible and shell.world_view.get_global_rect()==before_rect,"legacy bag request cannot resize or hide inline items")
+			await click(shell.inventory_handle)
+			check(not shell.inventory_dock.visible and shell.inventory_handle.visible and shell.world_view.get_global_rect()==before_rect,"closing the bag never resizes the map")
+			await click(shell.inventory_handle)
 			root.size=Vector2i(844,390);shell.size=Vector2(844,390);shell._layout();await frames()
 			check(shell.inventory_dock.visible and shell.world_view.get_global_rect().encloses(shell.inventory_dock.get_global_rect()),"inline items remain within the landscape map")
 			root.size=dimensions;shell.size=Vector2(dimensions);shell._layout();await frames()

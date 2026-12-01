@@ -35,8 +35,10 @@ func run()->void:
 	)
 	for dimensions:Vector2i in [Vector2i(1440,900),Vector2i(1180,812),Vector2i(390,844)]:
 		await setup_press(dimensions,false)
+		await mouse_click(shell.inventory_handle);await frames()
 		shell.world_tasks.grab_focus();await frames()
 		var original_focus:Control=root.gui_get_focus_owner()
+		check(original_focus==shell.world_tasks,"the open bag's journal owns focus before the press")
 		var player:Dictionary=state_node.d.native.player.duplicate(true)
 		var count:int=press_actions.size()
 		var panel:Control=await open_press()

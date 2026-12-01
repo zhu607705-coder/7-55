@@ -26,7 +26,7 @@ const scenarios = option('scenarios', 'all');
 const phoneGroup = option('phone-group', 'all');
 phoneGroups(phoneGroup);
 if (phoneGroup !== 'all' && scenarios !== 'phone-recovery') throw Error('--phone-group requires phone-recovery');
-if (!['all', 'baseline', 'bike', 'media', 'durability', 'durability-switch', 'streaming', 'mobile-world', 'phone-recovery', 'phone-navigation', 'corners', 'checkin', 'words', 'library', 'boot-font-failure', 'resource-loading', 'flc-activity'].includes(scenarios)) throw new Error(`Unknown scenario: ${scenarios}`);
+if (!['all', 'baseline', 'bike', 'media', 'durability', 'durability-switch', 'streaming', 'mobile-world', 'phone-recovery', 'phone-navigation', 'corners', 'checkin', 'words', 'library', 'library-input', 'boot-font-failure', 'resource-loading', 'flc-activity'].includes(scenarios)) throw new Error(`Unknown scenario: ${scenarios}`);
 const importSettleMs = Number(option('import-settle-ms', 1600));
 const bootTimeout = Number(option('boot-timeout', 360000));
 const chromeArgs = args.flatMap((arg, i) => arg.startsWith('--chrome-arg=') ? [arg.slice('--chrome-arg='.length)] : arg === '--chrome-arg' && args[i + 1] ? [args[i + 1]] : []);
@@ -544,7 +544,7 @@ async function startStory(reload = false) {
     const ready = await evaluate(`({detail:document.getElementById('loading-detail').textContent,hidden:document.getElementById('loading-detail').hidden,startHidden:document.getElementById('start-game').hidden})`);
     check(ready.hidden && ready.detail === '' && !ready.startHidden, `${active.id}: ready entry retains its button without cache helper copy`, ready);
   }
-  if (!reload && ['library', 'boot-font-failure'].includes(scenarios)) {
+  if (!reload && ['library', 'library-input', 'boot-font-failure'].includes(scenarios)) {
     active.bootTypography = await evaluate(`({family:getComputedStyle(document.getElementById('loading')).fontFamily,faces:Array.from(document.fonts).map(face=>({family:face.family,weight:face.weight,status:face.status})),ready:document.documentElement.dataset.bootState})`);
     check(active.bootTypography.ready === 'ready' && active.bootTypography.family.includes('755 Morning Note'), `${active.id}: actual loading shell selects the project font without a font-readiness gate`);
     active.screenshots.push(await screenshot(`${active.id}-loading-typography`));
@@ -843,8 +843,8 @@ async function resourceLoadingCase() {
         return caption ? {value, caption} : null;
       }, 'authored approach caption is actually visible', 8000);
       const {value, caption} = observed, r = caption.rect;
-      const footer = controls(value).filter(control => ['WorldTasks','WorldMode','WorldPhoneButton'].includes(control.name) || control.itemId);
-      check(footer.length >= 3, `${active.id}: approach exposes its actual footer controls`);
+      const footer = controls(value).filter(control => ['WorldTasks','WorldMode','WorldPhoneButton','WorldInventoryHandle'].includes(control.name) || control.itemId);
+      check(footer.length === 2 && footer.some(control => control.name === 'WorldInventoryHandle') && footer.some(control => control.name === 'WorldPhoneButton'), `${active.id}: approach caption is above the actual closed bag and phone`);
       check(footer.every(({rect:f}) => r.x+r.width<=f.x || f.x+f.width<=r.x || r.y+r.height<=f.y || f.y+f.height<=r.y), `${active.id}: approach caption clears the visible footer`, {caption, footer});
       const surface = value.presentation.surfaceSize;
       if (surface.y > surface.x) check(r.y >= value.world.rect.y+value.world.rect.height, `${active.id}: portrait film caption uses its lower letterbox`, {caption:r, film:value.world.rect});
@@ -873,7 +873,7 @@ async function cornerNavigationCase() {
   await poll(async () => {
     const s = await snapshot();
     return s?.content?.blocking === false && s.world?.visible && s.world.scene_id === 'campus_bootstrap'
-      && ['WorldPhoneButton', 'WorldMode'].every(name => controls(s).some(c => c.name === name && !c.disabled));
+      && ['WorldPhoneButton', 'WorldInventoryHandle'].every(name => controls(s).some(c => c.name === name && !c.disabled));
   }, 'campus navigation is available after the Library unlock', bootTimeout);
   await enterLandscapeScene();
   const before = await snapshot();
@@ -887,10 +887,11 @@ async function cornerNavigationCase() {
   };
   corner(before, 'WorldPhoneButton');
   check(before.world.chrome?.taskColumnVisible === false && before.world.chrome?.modeLabelVisible === false, `${active.id}: no persistent top task column or mode caption`);
-  for (const name of ['WorldTasks', 'WorldMode']) {
-    const c = controls(before).find(c => c.name === name);
-    check(!!c && c.text === '' && c.rect.y >= before.world.rect.y+before.world.rect.height-60 && c.rect.x >= before.world.rect.x && c.rect.x+c.rect.width<=before.world.rect.x+before.world.rect.width && Math.abs(c.rect.width-44)<.01 && Math.abs(c.rect.height-44)<.01, `${active.id}: ${name} remains a quiet footer icon`);
-  }
+  const collapsed = value => !controls(value).some(c => /^(WorldTasks|WorldMode|WorldItem_)/.test(c.name));
+  const bag = controls(before).find(c => c.name === 'WorldInventoryHandle');
+  const handset = controls(before).find(c => c.name === 'WorldPhoneButton');
+  check(collapsed(before) && bag.rect.width >= 44 && bag.rect.height >= 44, `${active.id}: the world opens on the closed personal bag`);
+  check(bag.rect.x + bag.rect.width <= handset.rect.x + .1 && bag.rect.y < handset.rect.y, `${active.id}: phone sits at the bag's lower right with an independent hit area`);
   active.screenshots.push(await screenshot(`${active.id}-corner-map`));
   await clickControl('WorldPhoneButton', 'name');
   const phone = await poll(async () => { const s = await snapshot(); return state(s)?.runtimeMode === 'phone' && !s.world.visible && controls(s).some(c => c.name === 'PhoneWorldReturn' && !c.disabled) ? s : null; }, 'phone opened through its actual corner icon');
@@ -901,27 +902,34 @@ async function cornerNavigationCase() {
   const returned = await poll(async () => { const s = await snapshot(); return s?.world?.visible && state(s)?.runtimeMode === 'rpg' ? s : null; }, 'corner map return restores the original world');
   await enterLandscapeScene();
   check(facts(state(returned)) === originalFacts && returned.world.scene_id === before.world.scene_id && Math.hypot(returned.world.player.x - before.world.player.x, returned.world.player.y - before.world.player.y) < .01, `${active.id}: phone-to-map preserves scene, actor, checkpoint, inventory and story`);
+  check(collapsed(returned), `${active.id}: return from the phone restores a closed bag`);
+  const surface = s => JSON.stringify([s.world.rect,s.world.size,s.world.camera,s.world.zoom]);
+  await clickControl('WorldInventoryHandle', 'name');
+  const opened = await poll(async () => {
+    const s = await snapshot();
+    return controls(s).some(c => c.name === 'WorldTasks' && !c.disabled) ? s : null;
+  }, 'the real personal bag reveals the journal and items');
+  check(surface(opened) === surface(returned), `${active.id}: opening the bag preserves map size and camera`);
   const mode = state(returned).native.mode;
   await clickControl('WorldMode', 'name');
   check(state(await snapshot()).native.mode !== mode, `${active.id}: footer mode icon works through real input`);
   await clickControl('WorldMode', 'name');
   check(state(await snapshot()).native.mode === mode && facts(state(await snapshot())) === originalFacts, `${active.id}: mode round trip retains progression`);
-  const inline = await snapshot();
-  check(!controls(inline).some(c=>c.name==='WorldInventoryHandle'), `${active.id}: obsolete bag switch is absent`);
-  const items = controls(inline).filter(c=>c.name.startsWith('WorldItem_'));
-  check(items.length>0 && items.every(c=>c.text==='' && Math.abs(c.rect.width-44)<.1 && Math.abs(c.rect.height-44)<.1), `${active.id}: actual item artwork appears directly in 44px slots`);
-  const [taskButton, modeButton, phoneButton] = ['WorldTasks', 'WorldMode', 'WorldPhoneButton'].map(name => controls(inline).find(c => c.name === name));
-  const nextTo = (left, right) => !!left && !!right && Math.abs(left.rect.y - right.rect.y) < .1 && Math.abs(left.rect.x + left.rect.width + 8 - right.rect.x) < .1;
-  check(nextTo(taskButton, modeButton) && nextTo(modeButton, phoneButton), `${active.id}: tasks and mode sit beside the phone on the lower right`);
-  check(items[0].rect.x + items[0].rect.width <= taskButton.rect.x && items[0].rect.y >= inline.world.rect.y + inline.world.rect.height - 60, `${active.id}: inventory starts to the left of the tools`);
-  const surfaceBefore=JSON.stringify([inline.world.rect,inline.world.size,inline.world.camera,inline.world.zoom]);
+  const pocket = await snapshot();
+  const items = controls(pocket).filter(c=>c.name.startsWith('WorldItem_'));
+  check(items.length>0 && items.every(c=>c.text==='' && c.rect.width>=44 && c.rect.height>=44), `${active.id}: owned items use the existing touch targets inside the bag`);
+  const [taskButton, modeButton] = ['WorldTasks', 'WorldMode'].map(name => controls(pocket).find(c => c.name === name));
+  check(taskButton.rect.x < modeButton.rect.x && modeButton.rect.x < items[0].rect.x && items[0].rect.x < bag.rect.x, `${active.id}: journal, mode, and items share one pocket beside the bag`);
+  const surfaceBefore=surface(pocket);
   await clickControl(items[0].name,'name');
   const selected=await snapshot();
   check(state(selected).native.selected_item===items[0].name.slice('WorldItem_'.length), `${active.id}: real pointer selects the visible item`);
-  check(JSON.stringify([selected.world.rect,selected.world.size,selected.world.camera,selected.world.zoom])===surfaceBefore && facts(state(selected))===originalFacts, `${active.id}: item interaction preserves map size, camera, zoom and progression`);
+  check(surface(selected)===surfaceBefore && facts(state(selected))===originalFacts, `${active.id}: item interaction preserves map size, camera, zoom and progression`);
   await clickControl('WorldTasks', 'name');
   await clickControl('JournalResume', 'name');
   check((await snapshot()).world.visible && facts(state(await snapshot())) === originalFacts, `${active.id}: footer journal closes back to the same world`);
+  await clickControl('WorldInventoryHandle', 'name');
+  check(collapsed(await snapshot()), `${active.id}: closing the bag retires the item and task controls`);
   await assertLayout('corner navigation');
 }
 async function checkinPresentationCase() {
@@ -1075,7 +1083,7 @@ async function libraryCase() {
   async function resizeForLibrary(width, height) {
     const portrait = width < height;
     await active.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, screenWidth: width, screenHeight: height,
-      deviceScaleFactor: active.dpr, mobile: true, screenOrientation: { type: portrait ? 'portraitPrimary' : 'landscapePrimary', angle: portrait ? 0 : 90 } });
+      deviceScaleFactor: active.dpr, mobile: active.touch, screenOrientation: { type: portrait ? 'portraitPrimary' : 'landscapePrimary', angle: portrait ? 0 : 90 } });
     await poll(async () => { const s = await snapshot(); return s?.viewport.width === width && s.viewport.height === height; }, 'the library follows the resized browser', 15000);
     await enterLandscapeScene();
   }
@@ -1089,9 +1097,45 @@ async function libraryCase() {
     check(wide.world.size.x === short.world.size.x && wide.world.size.y === short.world.size.y &&
       JSON.stringify(wide.world.player) === JSON.stringify(short.world.player) && JSON.stringify(state(wide).items) === originalItems,
     `${active.id}: wider framing preserves logical viewport, actor position and inventory`);
+    check(wide.world.touchControls?.stick?.width > 0 && !!wide.world.input.stick, `${active.id}: touch has both a painted and a hittable stick at 1000x430`);
     active.screenshots.push(await screenshot(`${active.id}-library-wide-view`));
     await resizeForLibrary(740, 320);
+  } else {
+    await resizeForLibrary(1000, 430);
+    const narrow = await poll(async () => {
+      const s = await snapshot();
+      return s?.world?.scene_id === 'library_interior' && s.world.input.geometryAvailable && !s.world.subtitle &&
+        Math.hypot(s.world.player.x, s.world.player.y) > 0 ? s : null;
+    }, 'compact keyboard and mouse Library is ready');
+    const pointer = await evaluate("({ fine:matchMedia('(pointer:fine)').matches, touches:navigator.maxTouchPoints })");
+    // The map fades in over half a second after its content is mounted.
+    await interval(650);
+    active.screenshots.push(await screenshot(`${active.id}-library-mouse-1000x430`));
+    check(pointer.fine && pointer.touches === 0 && !narrow.world.touchControls.stick && !narrow.world.input.stick,
+      `${active.id}: a mouse-only 1000x430 Library has neither a visible stick nor a stick hit target`, { pointer, stick:narrow.world.input.stick });
+    await resizeForLibrary(active.width, active.height);
   }
+  // Import commits the route before the Library-specific pack is mounted.
+  // Compare an actual spawned Library scene, not the zero-position placeholder.
+  const beforeBag = await poll(async () => {
+    const s = await snapshot();
+    const ready = s?.content?.blocking === false && (s.content.monolithic || s.content.readyFamilies?.includes('chapter2_library'));
+    return ready && s.world?.visible && s.world.scene_id === 'library_interior' && Math.hypot(s.world.player.x, s.world.player.y) > 0 &&
+      !s.world.subtitle && controls(s).some(c => c.name === 'WorldInventoryHandle' && !c.disabled) ? s : null;
+  }, 'the Library content and player are mounted before measuring the bag', bootTimeout);
+  const hiddenInBag = (s) => !controls(s).some(c => /^(WorldTasks|WorldMode|WorldItem_)/.test(c.name));
+  const libraryGeometry = (s) => JSON.stringify([s.world.rect, s.world.camera, s.world.zoom, s.world.player]);
+  check(hiddenInBag(beforeBag), `${active.id}: Library arrives with its personal bag closed`);
+  await clickControl('WorldInventoryHandle', 'name');
+  const openBag = await poll(async () => {
+    const s = await snapshot();
+    return controls(s).some(c => c.name === 'WorldTasks' && !c.disabled) &&
+      controls(s).some(c => c.name === 'WorldItem_archivedLeaveRule' && !c.disabled) ? s : null;
+  }, 'the Library bag exposes the existing journal and owned rule');
+  check(libraryGeometry(openBag) === libraryGeometry(beforeBag) && JSON.stringify(state(openBag).items) === originalItems && !state(openBag).ui.libraryFinalsPuzzle.archivedRuleRead,
+    `${active.id}: opening the Library bag changes neither its map nor the rule acknowledgement`,
+    { before: libraryGeometry(beforeBag), after: libraryGeometry(openBag), sameInventory: JSON.stringify(state(openBag).items) === originalItems, ruleRead: state(openBag).ui.libraryFinalsPuzzle.archivedRuleRead });
+  active.screenshots.push(await screenshot(`${active.id}-library-carry`));
   await clickControl('WorldPhoneButton', 'name');
   await poll(async () => { const s = await snapshot(); return state(s)?.native.page === 'phone_home' && !s.world?.visible ? s : null; }, 'ordinary phone return before saving unread rule');
   if (active.touch) {
@@ -1103,6 +1147,13 @@ async function libraryCase() {
   }
   value = await snapshot();
   check(!state(value).ui.libraryFinalsPuzzle.archivedRuleRead && JSON.stringify(state(value).items) === originalItems, `${active.id}: returning to the phone keeps the acquired rule unread`);
+  if (scenarios === 'library-input') {
+    await clickControl('PhoneWorldReturn', 'name');
+    value = await poll(async () => { const s = await snapshot(); return s?.world?.visible && s.world.scene_id === 'library_interior' && hiddenInBag(s) ? s : null; }, 'returning from the phone restores the same Library with its bag closed');
+    check(JSON.stringify(state(value).items) === originalItems && !state(value).ui.libraryFinalsPuzzle.archivedRuleRead, `${active.id}: library phone round trip keeps the rule and all items unchanged`);
+    active.library = {inputRoundTrip:true, viewportComparison:'1000x430', touch:active.touch};
+    return;
+  }
   await settings(); await saveProgressAndWait(`${active.id} unread library rule`);
   await startStory(true);
   await reopenLibraryRuleThroughApp();
@@ -1638,8 +1689,8 @@ async function assertBottomPlaque(value, label) {
   const rect = value.world.rect, plaque = value.world.input.plaque.rect, stick = value.world.input.stickRect;
   check(inRect({ x: plaque.x, y: plaque.y }, value.viewport) && inRect({ x: plaque.x + plaque.width, y: plaque.y + plaque.height }, value.viewport), `${active.id}: ${label} plaque stays inside the actual root viewport`);
   if (value.world.input.scheme === 'direct_world') {
-    const tools = controls(value).filter(control => /^(WorldTasks|WorldTaskButton|WorldMode|WorldPhoneButton|WorldItem_)/.test(control.name));
-    check(tools.every(({ rect: tool }) => plaque.x + plaque.width <= tool.x || tool.x + tool.width <= plaque.x || plaque.y + plaque.height <= tool.y || tool.y + tool.height <= plaque.y), `${active.id}: ${label} plaque clears the actual inline tools and items`, { plaque, tools });
+    const tools = controls(value).filter(control => /^(WorldTasks|WorldTaskButton|WorldMode|WorldPhoneButton|WorldInventoryHandle|WorldItem_)/.test(control.name));
+    check(tools.every(({ rect: tool }) => plaque.x + plaque.width <= tool.x || tool.x + tool.width <= plaque.x || plaque.y + plaque.height <= tool.y || tool.y + tool.height <= plaque.y), `${active.id}: ${label} plaque clears the bag and actual controls`, { plaque, tools });
   }
   if (stick.width > 0) check(plaque.x + plaque.width <= stick.x || stick.x + stick.width <= plaque.x || plaque.y + plaque.height <= stick.y || stick.y + stick.height <= plaque.y, `${active.id}: ${label} complete paper clears the actual joystick rectangle`, { plaque, stick });
   check(inRect({ x: plaque.x, y: plaque.y }, rect) && inRect({ x: plaque.x + plaque.width, y: plaque.y + plaque.height }, rect), `${active.id}: ${label} confirmed plaque stays inside the actual world`, { rect, plaque });
@@ -1736,8 +1787,9 @@ async function directWorldCase(value) {
   check(value.world.input.owners.length === 2 && value.world.input.owners.every(owner => owner.role === 'camera'), `${active.id}: two scene fingers transfer to the local camera owner`);
   await worldTouches('touchCancel'); value = await assertWorldStopped(value, 'direct-two-finger-cancel');
   check(mobileFacts(value) === facts, `${active.id}: two-finger camera ownership never submits an object action`);
+  await clickControl('WorldInventoryHandle', 'name'); value = await mobileSample(value);
   const item = controls(value).find(control => control.name === 'WorldItem_campusCard' && !control.disabled);
-  check(!!item && state(value).items.campusCard && item.rect.width >= 44 && item.rect.height >= 44 && inRect({ x: item.rect.x, y: item.rect.y }, value.world.rect) && inRect({ x: item.rect.x + item.rect.width, y: item.rect.y + item.rect.height }, value.world.rect), `${active.id}: actual earned item is directly visible inside the world`, item);
+  check(!!item && state(value).items.campusCard && item.rect.width >= 44 && item.rect.height >= 44 && inRect({ x: item.rect.x, y: item.rect.y }, value.world.rect) && inRect({ x: item.rect.x + item.rect.width, y: item.rect.y + item.rect.height }, value.world.rect), `${active.id}: opening the bag exposes the actual earned item inside the world`, item);
   const mapPoint = await renderPoint(worldTarget(value).point, value);
   const itemPoint = await renderPoint({ x: item.rect.x + item.rect.width / 2, y: item.rect.y + item.rect.height / 2 }, value);
   await worldTouches('touchStart', [{ ...mapPoint, id: 1 }]);
@@ -1832,6 +1884,7 @@ async function mobileWorldCase() {
   value = await poll(async () => { const next = await snapshot(); return next?.sampleFrame > value.sampleFrame && !next.world.subtitle && (!active.touch || next.world.input.geometryAvailable) ? next : null; }, 'import feedback finishes before any world gesture', 15000);
   check(state(value).actOne.manualControlTested && state(value).actOne.phase === 'movement_ready', 'earned C2 fixture contains the original unlocked movement and exit gates');
   if (!active.touch) {
+    check(!value.world.input.stick && !value.world.touchControls?.stick, `${active.id}: desktop movement has no virtual stick`);
     const before = value.world.player;
     // A short wall-clock pulse can begin and end between loaded WASM frames.
     // Keep real input held only until a fresh engine sample proves movement.
@@ -1919,7 +1972,7 @@ async function mobileWorldCase() {
   // The world item inherits inventory_item.gd; the probe's exact-script itemId
   // field only describes base phone items. Use the shipped world control name.
   const item = controls(value).find(control => control.name === 'WorldItem_campusCard' && !control.disabled);
-  check(!!item && state(value).items.campusCard === true && value.world.visible && state(value).ui.inventoryOpen && item.rect.width >= 44 && item.rect.height >= 44 && inRect({ x: item.rect.x, y: item.rect.y }, value.viewport) && inRect({ x: item.rect.x + item.rect.width, y: item.rect.y + item.rect.height }, value.viewport), `${active.id}: the existing earned inventory item is available through the real bag UI`, { owned: state(value).items.campusCard, item, viewport: value.viewport });
+  check(!!item && state(value).items.campusCard === true && value.world.visible && item.rect.width >= 44 && item.rect.height >= 44 && inRect({ x: item.rect.x, y: item.rect.y }, value.viewport) && inRect({ x: item.rect.x + item.rect.width, y: item.rect.y + item.rect.height }, value.viewport), `${active.id}: the existing earned inventory item is available through the real bag UI`, { owned: state(value).items.campusCard, item, viewport: value.viewport });
   const heldStick = await stickStart(value, { x: -1, y: 0 });
   value = await assertStickHeld(value, 'inventory acquisition interruption');
   const itemPoint = await renderPoint({ x: item.rect.x + item.rect.width / 2, y: item.rect.y + item.rect.height / 2 }, value);
@@ -1933,6 +1986,7 @@ async function mobileWorldCase() {
   value = await poll(async () => { const s = await snapshot(); return s?.world?.input?.modalVisible ? s : null; }, 'settings modal opens over a held joystick');
   value = await assertWorldStopped(value, 'settings modal before finger release'); await worldTouches('touchEnd');
   await press('Escape'); value = await mobileSample(value);
+  await clickControl('WorldInventoryHandle', 'name'); value = await mobileSample(value);
   await stickStart(value, { x: -1, y: 0 }); value = await assertStickHeld(value, 'journal interruption');
   const tasks = controls(value).find(control => control.name === 'WorldTasks');
   check(!!tasks, `${active.id}: the existing task journal launcher is visible`);
@@ -2131,7 +2185,7 @@ async function browserCase(id, width, height, touch, dpr = 1) {
       for (const fontUrl of urls) active.controlledBlockedUrls.add(fontUrl);
       await active.cdp.send('Network.setBlockedURLs', { urls });
     }
-    result = scenarios === 'flc-activity' ? await flcActivityCase() : await freshCase(['mobile-world', 'phone-recovery', 'phone-navigation', 'library', 'boot-font-failure'].includes(scenarios));
+    result = scenarios === 'flc-activity' ? await flcActivityCase() : await freshCase(['mobile-world', 'phone-recovery', 'phone-navigation', 'library', 'library-input', 'boot-font-failure'].includes(scenarios));
     if (scenarios === 'mobile-world') await mobileWorldCase();
     else if (scenarios === 'phone-recovery') active.phoneRecovery = await phoneRecoveryCase({ id, touch, fixtureDir, bootTimeout, group: active.phoneGroup,
       snapshot, clickControl, clickPoint, renderPoint, poll, check, interval, screenshot, importSave,
@@ -2171,10 +2225,10 @@ async function browserCase(id, width, height, touch, dpr = 1) {
         await send('end', to);
       },
       record: value => { active.phoneNavigation=value; }, capture: value => active.screenshots.push(value) });
-    else if (!['library', 'boot-font-failure', 'flc-activity'].includes(scenarios)) await portableSaveCase();
+    else if (!['library', 'library-input', 'boot-font-failure', 'flc-activity'].includes(scenarios)) await portableSaveCase();
     if (scenarios === 'corners') await cornerNavigationCase();
     if (scenarios === 'checkin') await checkinPresentationCase();
-    if (scenarios === 'library') await libraryCase();
+    if (scenarios === 'library' || scenarios === 'library-input') await libraryCase();
     if (scenarios === 'resource-loading') await resourceLoadingCase();
     if (scenarios === 'boot-font-failure') {
       check(active.bootFontFault.failures.length >= 2 && active.bootFontFault.urls.every(fontUrl => active.bootFontFault.failures.some(failure => failure.url === fontUrl)), `${id}: actual blocked font requests do not prevent ready, ordinary Start or Godot phone input`);
@@ -2192,6 +2246,7 @@ async function browserCase(id, width, height, touch, dpr = 1) {
     if (scenarios === 'mobile-world') check(active.mobileWorld?.completed === true && active.mobileWorld.coverage.length > 0 && active.imports.some(item => item.filename === 'before_c2_dorm_exit.json'), `${id}: requested mobile-world scenario completed with actual inputs and earned file import`);
     if (scenarios === 'phone-recovery') { assertPhoneCoverage(active.phoneRecovery, active.phoneGroup); check(true, `${id}: requested phone recovery flows completed with ordinary input`); }
     if (scenarios === 'phone-navigation') check(active.phoneNavigation?.completed === true && active.phoneNavigation.coverage.length === 4, `${id}: phone navigation and authentication passed with ordinary input`);
+    if (scenarios === 'library-input') check(active.library?.inputRoundTrip === true, `${id}: Library pointer and carry controls completed on the playable Chapter 2 map`);
     if (scenarios === 'library') check(active.library?.completed === true, `${id}: requested Library continuity scenario completed`);
     const transportUrls = new Set(delivery.transport.map(asset => asset.url));
     const resources = [...network.values()].filter(record => transportUrls.has(record.url));

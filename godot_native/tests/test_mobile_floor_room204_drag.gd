@@ -13,6 +13,7 @@ func room_fixture(dimensions: Vector2i,source: Vector2,group_id: String,allow_st
 		check(shell.world.size==Vector2(960,540),"portrait device keeps the map's landscape viewport before rotation "+case_name)
 		root.size=Vector2i(dimensions.y,dimensions.x);shell.size=Vector2(root.size);shell._layout();await frames(4)
 	var w=shell.world
+	w.touch_controls=dimensions.x<1100 # This fixture pairs the compact views with a touchscreen.
 	var target: Dictionary={}
 	for group in Room.data().groups:
 		if group.id==group_id: target=group

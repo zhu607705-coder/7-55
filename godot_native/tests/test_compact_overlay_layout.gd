@@ -43,6 +43,8 @@ func run() -> void:
 				check(needed.y+hud.body_inset*2<=hud.body_height+0.1 or (hud.body_overflow and hud.body_content_height>=needed.y),"full feedback fits bar or retained scroll content at "+str(dimensions))
 		check(world.player==player_before and world.camera==camera_before and world.world_size==world_size_before,"HUD metrics do not mutate world geometry")
 		check(Layout.font_size(21,12,scale)*scale>=11.99,"touch captions keep12px physical text without moving controls")
+		check(not world.hud_mode_rect().has_area(),"a closed bag exposes no invisible mode target")
+		await mouse_click(shell.inventory_handle)
 		var mode_rect: Rect2=world.hud_mode_rect()
 		var mode_root:Rect2=shell.world_mode.get_global_rect()
 		check(shell.world_view.get_global_rect().encloses(mode_root) and mode_root.position.y>=shell.world_view.get_global_rect().end.y-60*shell.world_mode.scale.y,"visible mode icon stays inside the actual game bottom edge")

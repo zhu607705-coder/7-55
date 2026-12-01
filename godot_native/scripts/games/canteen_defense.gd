@@ -1,4 +1,5 @@
 extends Control
+const DeviceProfile=preload("res://scripts/device_profile.gd")
 const SharedPauseOverlay = preload("res://scripts/ui/native_pause_overlay.gd")
 var shared_pause_overlay
 signal finished(result: Dictionary)
@@ -49,7 +50,7 @@ var overview_label: Label
 var board_label: Label
 var stick_center:=Vector2(98,450)
 var touch_buttons: Dictionary={}
-var mouse_stick: bool=false
+var touch_controls := DeviceProfile.uses_touch_controls()
 var occlusions: Array=[]
 var _audio_started: bool=false
 var _pickup_active: bool=false
@@ -174,7 +175,6 @@ func _button(text: String, rect: Rect2, callback: Callable) -> Button:
 func clear_input() -> void:
 	held.clear()
 	touch_buttons.clear()
-	mouse_stick=false
 	dash_requested=false
 	pointer_down=false
 	touch_id=-1
@@ -247,6 +247,11 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if is_instance_valid(shared_pause_overlay) and shared_pause_overlay.is_open(): return
 	if not visible or not model: return
+	var had_touch_controls := touch_controls
+	touch_controls = DeviceProfile.touch_controls_after(touch_controls, event)
+	if had_touch_controls != touch_controls:
+		touch_id=-1; touch_direction=Vector2.ZERO
+		refresh()
 	if event is InputEventKey and not event.echo:
 		var code: int=event.physical_keycode
 		if code in [KEY_ESCAPE,KEY_P] and event.pressed:
@@ -270,7 +275,7 @@ func _input(event: InputEvent) -> void:
 					touch_buttons[event.index]=button
 					if button==dash_button: dash_requested=running and not paused
 					get_viewport().set_input_as_handled(); return
-			if running and not paused and model.status=="running" and point.distance_to(stick_center)<72 and touch_id<0:
+			if had_touch_controls and touch_controls and event.device!=InputEvent.DEVICE_ID_EMULATION and running and not paused and model.status=="running" and point.distance_to(stick_center)<72 and touch_id<0:
 				touch_id=event.index
 				touch_direction=(point-stick_center).limit_length(55)/55
 				get_viewport().set_input_as_handled()
@@ -291,23 +296,17 @@ func _input(event: InputEvent) -> void:
 	# A mouse release outside this Control must also release movement.
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 		pointer_down=false
-		if mouse_stick: mouse_stick=false; touch_direction=Vector2.ZERO
 
 func _gui_input(event: InputEvent) -> void:
 	if is_instance_valid(shared_pause_overlay) and shared_pause_overlay.is_open(): return
 	if not running or paused or not model or model.status!="running": return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=-1 and event.pressed:
-		if compact_layout and event.position.distance_to(stick_center)<72:
-			mouse_stick=true; touch_direction=(event.position-stick_center).limit_length(55)/55
-		else:
-			var target:=_pointer_source(event.position)
-			pointer_down=target.is_finite()
-			if pointer_down: pointer_target=target
-	if event is InputEventMouseMotion:
-		if mouse_stick: touch_direction=(event.position-stick_center).limit_length(55)/55
-		elif pointer_down:
-			var target:=_pointer_source(event.position)
-			if target.is_finite(): pointer_target=target
+		var target:=_pointer_source(event.position)
+		pointer_down=target.is_finite()
+		if pointer_down: pointer_target=target
+	if event is InputEventMouseMotion and pointer_down:
+		var target:=_pointer_source(event.position)
+		if target.is_finite(): pointer_target=target
 
 func _pointer_source(point: Vector2) -> Vector2:
 	if not compact_layout: return (point-MAP_OFFSET)/MAP_SCALE
@@ -373,8 +372,7 @@ func refresh() -> void:
 		timer.text="剩余 %02d 秒  ·  拦回 %d 次%s%s"%[int(ceil(maxf(0,60000-model.elapsed_ms)/1000)),model.turnarounds,"\n" if portrait_layout else "  ·  ","冲刺就绪" if model.dash_cooldown<=0 else "冲刺冷却 %.1fs"%(model.dash_cooldown/1000)]
 	pause_button.text="继续" if paused else "暂停"
 	dash_button.visible=running and not paused and model.status=="running"
-	hint.text="WASD / 方向键移动；空格冲刺\n鼠标按住位置移动；触屏左摇杆 + 冲刺"
-	if compact_layout: hint.text="左摇杆移动 · 右侧冲刺"
+	hint.text="左摇杆移动 · 右侧冲刺" if touch_controls else "WASD / 方向键移动 · 空格冲刺\n也可以用鼠标按住地面移动"
 	if model.status=="lost": hint.text="纸条从%s溜走了。准备重新拦截"%{"northwest":"左上门","south_gap":"左中下通道","southeast":"右下门"}[model.failure_exit]
 	if sent: hint.text="" # Authored victory dialogue belongs to the scene queue after this beat.
 	if paused: hint.text=""
@@ -406,7 +404,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_rect(Rect2(0,0,960,88),Color(0.035,0.06,0.08,0.93))
 	draw_rect(Rect2(211,482,538,58),Color(0.035,0.06,0.08,0.85))
-	if running and not paused and model.status=="running":
+	if touch_controls and running and not paused and model.status=="running":
 		draw_circle(Vector2(98,450),66,Color(0.025,0.07,0.09,0.7))
 		draw_arc(Vector2(98,450),56,0,TAU,40,Color(0.65,0.89,0.9,0.65),2)
 		draw_circle(Vector2(98,450)+touch_direction*40,20,Color(0.73,0.9,0.9,0.8))
@@ -525,7 +523,7 @@ func board_metrics(view: Control,is_overview: bool) -> Dictionary:
 	return {"zoom":zoom,"offset":view.size/2-center*zoom,"source":Rect2(center-view.size/(2*zoom),view.size/zoom)}
 
 func _draw_compact_controls() -> void:
-	if running and not paused and model.status=="running":
+	if touch_controls and running and not paused and model.status=="running":
 		draw_circle(stick_center,66,Color(0.025,0.07,0.09,.95))
 		draw_arc(stick_center,56,0,TAU,40,Color(.65,.89,.9,.8),2)
 		draw_circle(stick_center+touch_direction*40,22,Color(.73,.9,.9,.9))
