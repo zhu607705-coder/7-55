@@ -21,6 +21,7 @@ async function main() {
     authing: config.authing ? createAuthingProvider(config.authing) : undefined,
     operators: config.operators,
     gameUrl: config.gameUrl,
+    forum: config.forum,
     gameExportDir: config.gameExportDir,
     community: pool ? createCommunityStore(pool) : undefined,
     gameSaves: pool ? createGameSaveStore(pool) : undefined,

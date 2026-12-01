@@ -1,6 +1,7 @@
 import {
   errorSchema,
   authConfigSchema,
+  forumConfigSchema,
   authStartResponseSchema,
   logoutSchema,
   updatesSchema,
@@ -65,26 +66,29 @@ export async function api<T>(
         : commentsSchema
       : route === "/auth/config"
         ? authConfigSchema
-        : route === "/auth/start"
-          ? authStartResponseSchema
-          : route === "/auth/logout"
-            ? logoutSchema
-            : route === "/session" || route === "/profile"
-              ? sessionSchema
-              : route === "/stats"
-                ? statsSchema
-                : (route === "/ideas" &&
-                      (!options.method || options.method === "GET")) ||
-                    route === "/operator/ideas"
-                  ? ideaListSchema
-                  : route?.endsWith("/updates") &&
-                      (!options.method || options.method === "GET")
-                    ? updatesSchema
-                    : route?.includes("/ideas") &&
-                        options.method !== "DELETE" &&
-                        !route.endsWith("/moderation")
-                      ? ideaResponseSchema
-                      : okSchema;
+        : route === "/forum/config"
+          ? forumConfigSchema
+          : route === "/auth/start"
+            ? authStartResponseSchema
+            : route === "/auth/logout"
+              ? logoutSchema
+              : route === "/session" || route === "/profile"
+                ? sessionSchema
+                : route === "/stats"
+                  ? statsSchema
+                  : (route === "/ideas" &&
+                        (!options.method || options.method === "GET")) ||
+                      (route === "/operator/ideas" &&
+                        (!options.method || options.method === "GET"))
+                    ? ideaListSchema
+                    : route?.endsWith("/updates") &&
+                        (!options.method || options.method === "GET")
+                      ? updatesSchema
+                      : route?.includes("/ideas") &&
+                          options.method !== "DELETE" &&
+                          !route.endsWith("/moderation")
+                        ? ideaResponseSchema
+                        : okSchema;
     const parsed = schema.safeParse(data);
     if (!parsed.success)
       throw new Error("服务器返回的数据暂时无法读取，请重新加载。");

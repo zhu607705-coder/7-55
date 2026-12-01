@@ -15,12 +15,14 @@ export function Comments({
   idea,
   user,
   revealed,
+  readOnly = false,
   onLogin,
   onChanged,
 }: {
   idea: Idea;
   user: User | null;
   revealed: boolean;
+  readOnly?: boolean;
   onLogin: () => void;
   onChanged: () => void;
 }) {
@@ -211,39 +213,41 @@ export function Comments({
       {idea.moderated ? (
         <p className="form-note">这条内容已隐藏，暂时不能评论。</p>
       ) : (
-        <form
-          className="comment-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
-          <label htmlFor="comment-body">
-            {user ? "写评论" : "先写下想法，登录后发送"}
-          </label>
-          <textarea
-            id="comment-body"
-            required
-            maxLength={2000}
-            rows={3}
-            value={body}
-            disabled={busy}
-            onChange={(e) => setBody(e.target.value)}
-            placeholder="说说你的感受，或者接着聊聊这个想法。"
-          />
-          <div className="comment-form-footer">
-            <span>
-              {idea.anonymous && idea.isOwner
-                ? "以匿名作者身份评论"
-                : user
-                  ? `以 ${user.nickname} 的身份评论`
-                  : "与游戏共用一个账号"}
-            </span>
-            <button className="button button-green" disabled={busy}>
-              {busy ? "正在发送…" : user ? "发送评论" : "登录后评论"}
-            </button>
-          </div>
-        </form>
+        !readOnly && (
+          <form
+            className="comment-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+          >
+            <label htmlFor="comment-body">
+              {user ? "写评论" : "先写下想法，登录后发送"}
+            </label>
+            <textarea
+              id="comment-body"
+              required
+              maxLength={2000}
+              rows={3}
+              value={body}
+              disabled={busy}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="说说你的感受，或者接着聊聊这个想法。"
+            />
+            <div className="comment-form-footer">
+              <span>
+                {idea.anonymous && idea.isOwner
+                  ? "以匿名作者身份评论"
+                  : user
+                    ? `以 ${user.nickname} 的身份评论`
+                    : "与游戏共用一个账号"}
+              </span>
+              <button className="button button-green" disabled={busy}>
+                {busy ? "正在发送…" : user ? "发送评论" : "登录后评论"}
+              </button>
+            </div>
+          </form>
+        )
       )}
       {submitError && (
         <p className="form-error" role="alert">

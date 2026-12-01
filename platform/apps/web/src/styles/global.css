@@ -357,56 +357,6 @@ a {
   margin: auto;
   min-height: calc(100vh - 378px);
 }
-.primary-entrances {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin-bottom: 42px;
-}
-.entrance {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 25px 26px;
-  min-height: 108px;
-  border: 2px solid #899780;
-  background: var(--paper);
-  text-align: left;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-}
-.entrance > span {
-  flex: 1;
-}
-.entrance strong {
-  font-family: var(--pixel);
-  font-weight: 400;
-  font-size: 28px;
-  display: block;
-  line-height: 1.3;
-}
-.entrance small {
-  display: block;
-  margin-top: 8px;
-  font-size: 14px;
-  color: #55654e;
-}
-.entrance.selected {
-  background: var(--green);
-  border-color: var(--green);
-  color: #fff8dd;
-}
-.entrance.selected small {
-  color: #e1e9d9;
-}
-.entrance.selected > svg {
-  color: var(--yellow);
-}
-.entrance:hover:not(.selected) {
-  background: #ebeeda;
-  border-color: var(--green);
-}
 .board-heading {
   display: flex;
   justify-content: space-between;
@@ -427,8 +377,159 @@ a {
   grid-template-columns: minmax(0, 1fr);
   gap: 34px;
 }
-.content-layout.with-ranking {
-  grid-template-columns: minmax(0, 1fr) 260px;
+.forum-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(224px, 265px);
+  align-items: start;
+}
+.hero.hero-compact {
+  height: auto;
+}
+.hero-compact .hero-content {
+  padding-block: 34px 38px;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+.hero-actions .hero-availability {
+  margin: 0;
+}
+.hero-participate {
+  display: none;
+}
+.hero .hero-availability {
+  margin-top: 11px;
+  font-size: 13px;
+}
+.forum-resources {
+  border: 1px solid #b8c2af;
+  background: #e7ebdc;
+  padding: 18px 17px 10px;
+}
+.forum-resources h3 {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+.forum-resources ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.forum-resources li + li {
+  border-top: 1px solid #c7d1be;
+}
+.resource-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding-block: 12px;
+}
+a.resource-link:hover strong {
+  text-decoration: underline;
+}
+.resource-link strong,
+.resource-link small {
+  display: block;
+}
+.resource-link small,
+.resource-contact {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.resource-contact {
+  margin: 0 0 10px;
+}
+.resource-archive {
+  margin-top: 3px;
+}
+.tag-official {
+  background: var(--yellow);
+  color: var(--navy);
+}
+.official-card .idea-title {
+  color: #294f3d;
+}
+.trial-panel {
+  padding: 18px;
+  border: 1px solid #b4c2ac;
+  background: #edf1e4;
+  display: grid;
+  gap: 11px;
+}
+.trial-heading,
+.trial-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.trial-heading span,
+.guide-version {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.trial-note p,
+.trial-history p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.trial-history summary {
+  cursor: pointer;
+  min-height: 36px;
+  padding-block: 7px;
+}
+.trial-history time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.trial-operator {
+  border-top: 1px solid #bdcbb5;
+  padding-top: 10px;
+}
+.trial-unavailable {
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .hero-participate {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    font-size: 14px;
+    text-decoration: underline;
+  }
+  .forum-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 26px;
+  }
+  .hero-compact .hero-content {
+    padding-block: 24px 26px;
+  }
+  .forum-resources ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .forum-resources li + li {
+    border-top: 0;
+  }
+  .resource-link {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .resource-link svg {
+    display: none;
+  }
+  .trial-panel {
+    padding: 13px;
+  }
 }
 .feed-column {
   min-width: 0;
@@ -534,12 +635,6 @@ a {
   background: #f0dfc0;
   color: #6c4d18;
 }
-.card-rank {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
 .idea-title {
   display: block;
   text-align: left;
@@ -630,105 +725,6 @@ a {
 .comment-link:hover,
 .post-like:hover {
   color: #213d27;
-}
-.vote-button {
-  align-self: flex-start;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: #fdfaf0;
-  border: 2px solid #8fa184;
-  min-width: 78px;
-  padding: 14px 8px;
-  color: var(--green);
-  min-height: 108px;
-}
-.vote-button strong {
-  font-size: 26px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-.vote-button small {
-  font-size: 12px;
-}
-.vote-button:hover {
-  background: #e7ecd9;
-}
-.vote-button.liked {
-  background: var(--green);
-  color: #fff9e2;
-  border-color: var(--green);
-}
-.suggestion-ranking {
-  align-self: start;
-  background: #e9eddd;
-  padding: 22px 21px;
-}
-.suggestion-ranking h3 {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  font-size: 21px;
-}
-.ranking-subtitle {
-  font-size: 13px;
-  color: #596b50;
-  margin-top: 8px;
-}
-.rank-list {
-  list-style: none;
-  margin: 17px 0 0;
-  padding: 0;
-}
-.rank-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 15px 0;
-  border-bottom: 1px solid #cbd3be;
-}
-.rank-number {
-  font-size: 20px;
-  line-height: 1.3;
-  font-family: var(--pixel);
-  color: #46653b;
-  min-width: 18px;
-  font-variant-numeric: tabular-nums;
-}
-.rank-list li button {
-  padding: 0;
-  min-height: 44px;
-  background: none;
-  border: 0;
-  text-align: left;
-  min-width: 0;
-}
-.rank-list strong {
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.5;
-  display: block;
-  overflow-wrap: anywhere;
-}
-.rank-list small {
-  display: block;
-  margin-top: 7px;
-  color: #4f6944;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.rank-empty {
-  padding: 25px 0;
-  font-size: 14px;
-  color: #55694c;
-}
-.rank-footnote {
-  color: #55694c;
-  font-size: 12px;
-  line-height: 1.8;
-  margin-top: 24px;
 }
 .empty-panel,
 .loading-panel {
@@ -1114,25 +1110,11 @@ a {
   }
 }
 @media (max-width: 1000px) {
-  .content-layout.with-ranking {
-    grid-template-columns: minmax(0, 1fr) 225px;
-    gap: 24px;
-  }
-  .suggestion-ranking {
-    padding: 20px 16px;
-  }
   .card-footer {
     gap: 8px;
   }
   .post-actions {
     gap: 16px;
-  }
-  .entrance {
-    padding: 23px 20px;
-    gap: 14px;
-  }
-  .entrance strong {
-    font-size: 26px;
   }
   .header-inner {
     gap: 25px;
@@ -1190,42 +1172,6 @@ a {
   }
   .community-shell {
     padding: 22px 20px 48px;
-  }
-  .primary-entrances {
-    gap: 12px;
-    margin-bottom: 32px;
-  }
-  .entrance {
-    min-height: 110px;
-    padding: 16px 14px;
-    gap: 12px;
-  }
-  .entrance > svg:first-child {
-    display: none;
-  }
-  .entrance > svg:last-child {
-    width: 14px;
-    height: 14px;
-  }
-  .entrance strong {
-    font-size: 23px;
-  }
-  .entrance small {
-    font-size: 12px;
-    line-height: 1.7;
-    margin-top: 6px;
-  }
-  .content-layout.with-ranking {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-  }
-  .suggestion-ranking {
-    padding: 22px;
-  }
-  .rank-list {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 24px;
   }
   .board-heading h2 {
     font-size: 25px;
@@ -1303,25 +1249,6 @@ a {
   .community-shell {
     padding: 18px 16px 40px;
   }
-  .primary-entrances {
-    gap: 10px;
-    margin-bottom: 28px;
-  }
-  .entrance {
-    padding: 15px 12px;
-    min-height: 102px;
-  }
-  .entrance strong {
-    font-size: 24px;
-  }
-  .entrance small {
-    max-width: 126px;
-    line-height: 1.7;
-    font-size: 12px;
-  }
-  .entrance > svg:last-child {
-    display: none;
-  }
   .board-heading {
     align-items: flex-start;
     gap: 12px;
@@ -1368,18 +1295,6 @@ a {
   .idea-excerpt {
     font-size: 14px;
   }
-  .vote-button {
-    min-width: 63px;
-    min-height: 98px;
-    padding: 11px 6px;
-    gap: 7px;
-  }
-  .vote-button strong {
-    font-size: 24px;
-  }
-  .vote-button small {
-    font-size: 11px;
-  }
   .card-footer {
     margin-top: 13px;
     align-items: flex-start;
@@ -1400,19 +1315,9 @@ a {
     justify-content: flex-start;
     gap: 24px;
   }
-  .suggestion-card .card-date {
-    flex-basis: 100%;
-    padding-left: 29px;
-  }
   .comment-link,
   .post-like {
     font-size: 12px;
-  }
-  .rank-list {
-    display: block;
-  }
-  .suggestion-ranking h3 {
-    font-size: 22px;
   }
   .empty-panel,
   .loading-panel {

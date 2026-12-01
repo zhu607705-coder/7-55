@@ -7,6 +7,7 @@ import {
   permissionSchema,
   updatesSchema,
   createIdeaSchema,
+  createOfficialPostSchema,
   ideaListQuerySchema,
   sessionSchema,
   ideaListSchema,
@@ -324,6 +325,16 @@ export function registerCommunity(
       ),
     );
   });
+  app.post(
+    "/api/v1/operator/ideas",
+    { preHandler: protect },
+    async (request, reply) => {
+      const user = await operator(request, reply);
+      const id = await store.createOfficial(user.id, parse(createOfficialPostSchema, request.body));
+      reply.code(201);
+      return ideaResponseSchema.parse({ idea: await store.get(id, user.id, true) });
+    },
+  );
   app.post(
     "/api/v1/operator/ideas/:id/updates",
     { preHandler: protect },

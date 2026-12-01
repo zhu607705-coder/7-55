@@ -1,13 +1,16 @@
 # 《7:55》共创平台源码与运行指南
 
-这是《7:55》的玩家社区和建议投递网站。当前版本有两个入口：
+《7:55》的玩家论坛，首页可以进入游戏，也可以浏览、搜索玩家帖子和官方帖。游客可浏览与试玩。登录后可发帖、评论、点赞，支持匿名发帖与剧透折叠。
 
-- **玩家社区**：发布帖子、评论、点赞，交流游戏体验。标题选填，支持匿名和剧透折叠。
-- **建议投递**：填写标题、类型和具体建议；每个账号每份建议一票，可取消，按票数排行。主创团队后续与同学沟通，不设置自动采纳门槛，也不展示采纳/制作流程。
+项目运营账号可从账号菜单发布官方试玩、公告和攻略。试玩帖附版本、试玩地址、测试重点及经同意的署名。换版或暂停均在原帖操作，评论和点赞继续保留。新创意和运行故障通过各自的飞书问卷收集，往期站内建议在论坛侧栏保留回看入口。
 
-首屏移除章节侧栏、三类投稿入口、统计条、星级评分及处理状态。账号菜单保留自己的内容和昵称设置；运营账号仍能隐藏/恢复内容、删除不当评论。原有帖子、权限记录、评分和处理接口保留兼容，旧内容在社区中按原有可见范围显示，不自动改写为正式建议。
+游戏与平台沿用同一个 Authing 玩家账号和云存档服务。正式环境的邮箱登录、续玩与跨设备恢复需要联调验收。
 
-游戏与平台沿用同一个 Authing 玩家账号和云存档服务。本次更新在本机预览；公网域名、服务器和真实登录服务的上线状态需另行确认。
+## 游戏、问卷与社群入口
+
+用 `GAME_URL` 配置游戏试玩地址。确认开放章节和设备适配后，可通过 `FORUM_GAME_AVAILABILITY` 显示说明。
+
+在 `FORUM_CREATIVITY_URL` 和 `FORUM_FEEDBACK_URL` 填入两个对外问卷地址，在 `FORUM_GROUP_URL` 填入公开的入群指引地址。可用 `FORUM_GROUP_CONTACT` 展示已获同意公开的小助手微信号。未配置的入口显示「待开放」，配置更新后重启网页服务。试玩帖提供可复制的片段名和版本，便于填写反馈。
 
 ## 本地启动
 
@@ -54,7 +57,7 @@ NODE_ENV=production SERVE_WEB=true PUBLIC_ORIGIN=http://127.0.0.1:3001 npm start
 
 ## 当前交互与旧版兼容
 
-以下涉及“本章说”、改编授权、星级评分、制作状态的条款用于既有数据和接口兼容，不再作为当前玩家界面的入口。新建议不因投票自动改变状态。评论存于独立数据库表，每页 30 条；游客可读，登录后可评论，作者或运营可删除。剧透帖子未展开时不下发评论，隐藏和撤回会同步阻止公开访问。
+以下涉及“本章说”、改编授权、星级评分、制作状态的条款用于既有数据和接口兼容。历史建议和票数可回看，当前论坛的玩家界面从问卷收集新创意。评论每页 30 条，游客可读，登录后可评论，作者或运营可删除。剧透帖子未展开时不下发评论，隐藏和撤回会同步阻止公开访问。
 
 
 - 三类投稿分别筛选；卡点反馈不要求通关。一句话即可，标题选填，由正文开头生成。
@@ -77,15 +80,17 @@ NODE_ENV=production SERVE_WEB=true PUBLIC_ORIGIN=http://127.0.0.1:3001 npm start
 | `GET /api/health` / `/api/ready` | 存活 / 数据库迁移就绪 |
 | `GET /chapters` / `/stats` | 公开目录 / 当前阅读范围内统计 |
 | `GET /auth/config` / `/session` | 登录是否配置、游戏链接 / 当前身份 |
+| `GET /forum/config` | 公共问卷、社群入口和游戏开放说明 |
 | `POST /auth/start` / `GET /auth/callback` / `POST /auth/logout` | Authing 登录发起 / 验证回调 / 退出 |
 | `PUT /profile` | 公开昵称和自设阅读进度 |
-| `GET /ideas` | section=community/suggestions、q、mine、sort、page；兼容旧 channel/status/chapterId；每页 12 条 |
+| `GET /ideas` | section=community/suggestions、official、q、mine、sort、page；兼容旧 channel/status/chapterId；每页 12 条 |
 | `GET/POST /ideas/:id/comments` | 分页读取评论 / 登录后发表评论（1–2000 字） |
 | `DELETE /ideas/:id/comments/:commentId` | 作者或运营删除评论 |
 | `POST /ideas` / `GET /ideas/:id` / `DELETE /ideas/:id` | 投稿 / 详情 / 制作前本人撤稿 |
 | `GET /ideas/:id/updates` | 团队处理记录；剧透展开使用 `?reveal=true` |
 | `PUT /ideas/:id/like` / `/rating` / `/permissions` | 支持 / 评分 / 本人授权署名 |
 | `GET /operator/ideas` | 运营筛选队列，含被隐藏内容 |
+| `POST /operator/ideas` | 发布官方试玩、公告或攻略 |
 | `POST /operator/ideas/:id/updates` | 运营回复、状态、版本和链接 |
 | `PUT /operator/ideas/:id/moderation` | 运营隐藏 / 恢复，必填内部原因 |
 

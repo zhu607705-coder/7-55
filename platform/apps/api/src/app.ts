@@ -4,7 +4,7 @@ import { access, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
 import fastifyStatic from "@fastify/static";
-import { healthSchema, readinessSchema, type ApiError } from "@755/contracts";
+import { forumConfigSchema, healthSchema, readinessSchema, type ApiError, type ForumConfig } from "@755/contracts";
 import {
   registerCatalog,
   type CatalogReader,
@@ -19,6 +19,7 @@ interface AppOptions {
   authing?: AuthingProvider;
   operators?: string[];
   gameUrl?: string;
+  forum?: ForumConfig;
   gameExportDir?: string;
   catalog: CatalogReader;
   checkReady: () => Promise<void>;
@@ -130,6 +131,13 @@ export async function buildApp(options: AppOptions) {
     provider: "authing",
     configured: Boolean(options.authing),
     gameUrl: options.gameUrl ?? null,
+  }));
+  app.get("/api/v1/forum/config", async () => forumConfigSchema.parse(options.forum ?? {
+    feedbackUrl: null,
+    creativityUrl: null,
+    groupUrl: null,
+    groupContact: null,
+    gameAvailability: null,
   }));
   if (options.community)
     registerCommunity(app, {

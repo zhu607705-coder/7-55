@@ -98,6 +98,49 @@ export const safeLinkSchema = z
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password;
   }, "请填写 HTTPS 链接。");
+export const forumConfigSchema = z
+  .object({
+    feedbackUrl: safeLinkSchema.nullable(),
+    creativityUrl: safeLinkSchema.nullable(),
+    groupUrl: safeLinkSchema.nullable(),
+    groupContact: z.string().trim().min(1).max(100).nullable(),
+    gameAvailability: z.string().trim().min(1).max(180).nullable(),
+  })
+  .strict();
+export type ForumConfig = z.infer<typeof forumConfigSchema>;
+export const officialKindSchema = z.enum(["trial", "announcement", "guide"]);
+export const postVersionSchema = z.string().trim().min(1).max(80);
+const officialPostFields = {
+  title: z.string().trim().min(1).max(100),
+  body: z.string().trim().min(1).max(10000),
+  spoiler: z.boolean(),
+};
+export const createOfficialPostSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      ...officialPostFields,
+      kind: z.literal("trial"),
+      version: postVersionSchema,
+      playUrl: safeLinkSchema,
+      note: z.string().trim().min(1).max(3000),
+      credit: z.string().trim().max(40).default(""),
+    })
+    .strict(),
+  z
+    .object({
+      ...officialPostFields,
+      kind: z.literal("announcement"),
+    })
+    .strict(),
+  z
+    .object({
+      ...officialPostFields,
+      kind: z.literal("guide"),
+      version: postVersionSchema,
+    })
+    .strict(),
+]);
+export type CreateOfficialPost = z.infer<typeof createOfficialPostSchema>;
 export const creditSchema = z
   .object({
     mode: z.enum(["anonymous", "nickname", "custom"]),
@@ -148,6 +191,7 @@ export const ideaSchema = z
     moderated: z.boolean(),
     channel: channelSchema,
     status: statusSchema,
+    officialKind: officialKindSchema.nullable(),
     revision: z.number().int().nonnegative(),
     contentHidden: z.boolean(),
     canWithdraw: z.boolean(),
@@ -212,6 +256,7 @@ export const ideaListQuerySchema = z
     chapterId: chapterSchema.shape.id.optional(),
     channel: channelSchema.optional(),
     section: z.enum(["community", "suggestions"]).optional(),
+    official: z.enum(["true", "false"]).optional(),
     status: statusSchema.optional(),
     q: z.string().trim().max(100).optional(),
     mine: z

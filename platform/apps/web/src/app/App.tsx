@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Idea, type User } from "@755/contracts";
+import type { ForumConfig, Idea, User } from "@755/contracts";
 import { Dialog } from "../components/Dialog";
 import { Icon } from "../components/Icon";
 import { api, ApiError, messageOf, type IdeaList } from "../lib/api";
@@ -12,7 +12,6 @@ import {
   CATEGORIES,
   date,
   emptyDraft,
-  entryDraft,
   readDraft,
   saveDraft,
   clearDraft,
@@ -25,7 +24,14 @@ import {
 
 import { Comments, clearCommentDrafts } from "../features/community/Comments";
 
-type Modal = "auth" | "compose" | "profile" | "detail" | null;
+import { ForumLinks } from "../features/community/ForumLinks";
+import {
+  OFFICIAL_LABELS,
+  OfficialDetails,
+  OfficialPostForm,
+} from "../features/community/OfficialPosts";
+
+type Modal = "auth" | "compose" | "official" | "profile" | "detail" | null;
 type AuthConfig = {
   provider: "authing";
   configured: boolean;
@@ -48,33 +54,31 @@ export function App() {
       "loading",
     );
   const [config, setConfig] = useState<AuthConfig | null>(null);
+  const [forum, setForum] = useState<ForumConfig | null>(null);
+  const [forumLoading, setForumLoading] = useState(true);
   const [authState, setAuthState] = useState<"loading" | "ready" | "error">(
     "loading",
   );
   const [modal, setModal] = useState<Modal>(
     currentIdea()
       ? "detail"
-      : new URLSearchParams(location.search).has("entry")
+      : currentSection() === "community" &&
+          new URLSearchParams(location.search).has("entry")
         ? "compose"
         : null,
   );
-  const [draft, setDraft] = useState<Draft>(entryDraft),
+  const [draft, setDraft] = useState<Draft>(() => readDraft("post")),
     [intent, setIntent] = useState<Intent>({ kind: "none" });
   const [mode, setMode] = useState<"public" | "mine" | "operator">("public");
   const [section, setSection] = useState<Section>(currentSection);
-  const [sort, setSort] = useState<"new" | "likes">(
-      currentSection() === "suggestions" ? "likes" : "new",
-    ),
+  const [officialOnly, setOfficialOnly] = useState(false);
+  const [sort, setSort] = useState<"new" | "likes">("new"),
     [search, setSearch] = useState(""),
     [query, setQuery] = useState(""),
     [page, setPage] = useState(1);
   const [feed, setFeed] = useState<IdeaList | null>(null),
     [feedLoading, setFeedLoading] = useState(true),
     [feedError, setFeedError] = useState("");
-  const [rankings, setRankings] = useState<Idea[] | null>(null);
-  const [rankState, setRankState] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
   const [detailId, setDetailId] = useState<string | null>(currentIdea),
     [detail, setDetail] = useState<Idea | null>(null),
     [detailError, setDetailError] = useState(""),
@@ -132,6 +136,22 @@ export function App() {
   useEffect(() => {
     void loadSession();
   }, [loadSession]);
+  useEffect(() => {
+    let active = true;
+    void api<ForumConfig>("/forum/config")
+      .then((result) => {
+        if (active) setForum(result);
+      })
+      .catch(() => {
+        if (active) setForum(null);
+      })
+      .finally(() => {
+        if (active) setForumLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   useEffect(() => {
     let timer: number | undefined;
     const resume = () => {
@@ -204,7 +224,8 @@ export function App() {
     }
     if (requestedLogin && !user) setModal("auth");
     if (user && next) {
-      if (next.kind === "compose") setModal("compose");
+      if (next.kind === "compose" && currentSection() === "community")
+        setModal("compose");
       else if (next.kind === "profile") setModal("profile");
       else if (next.kind === "mine") {
         setMode("mine");
@@ -224,6 +245,7 @@ export function App() {
       page,
       sort,
       mode,
+      officialOnly,
       user?.id,
       user?.progressOrder,
       user?.isOperator,
@@ -233,6 +255,7 @@ export function App() {
     setFeedError("");
     const params = new URLSearchParams({ sort, page: String(page) });
     params.set("section", section);
+    if (section === "community" && officialOnly) params.set("official", "true");
     if (query) params.set("q", query);
     if (mode === "mine" && user) params.set("mine", "true");
     const path =
@@ -256,28 +279,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [section, query, page, sort, mode, user, revision]);
-  useEffect(() => {
-    if (section !== "suggestions") return;
-    let active = true;
-    setRankState("loading");
-    void api<IdeaList>("/ideas?section=suggestions&sort=likes")
-      .then((result) => {
-        if (active) {
-          setRankings(result.items.slice(0, 5));
-          setRankState("ready");
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setRankings(null);
-          setRankState("error");
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [revision, user, section]);
+  }, [section, query, page, sort, mode, user, revision, officialOnly]);
   useEffect(() => {
     if (!detailId) {
       detailLoadKey.current = "";
@@ -320,7 +322,9 @@ export function App() {
       setModal(currentIdea() ? "detail" : null);
       setRevealed(false);
       setSection(currentSection());
-      setSort(currentSection() === "suggestions" ? "likes" : "new");
+      setSort("new");
+      setOfficialOnly(false);
+      setPage(1);
     };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
@@ -389,12 +393,6 @@ export function App() {
     }
   }
   function compose() {
-    const nextChannel = section === "suggestions" ? "suggestion" : "post";
-    setDraft((value) => ({
-      ...(value.channel === nextChannel ? value : readDraft(nextChannel)),
-      channel: nextChannel,
-      chapterId: "general",
-    }));
     setModal("compose");
   }
   async function reactTo(action: Extract<Intent, { kind: "like" | "rating" }>) {
@@ -415,20 +413,11 @@ export function App() {
         ),
       });
       refresh();
-      const votedIdea =
-        detail?.id === action.id
-          ? detail
-          : feed?.items.find((item) => item.id === action.id);
-      const suggestion = votedIdea?.channel === "suggestion";
       notify(
         action.kind === "like"
           ? action.value
-            ? suggestion
-              ? "投票已计入排行。"
-              : "已点赞。"
-            : suggestion
-              ? "已取消投票。"
-              : "已取消点赞。"
+            ? "已点赞。"
+            : "已取消点赞。"
           : action.value === null
             ? "评分已撤回。"
             : `已记下你的 ${action.value} 星评分。`,
@@ -446,11 +435,6 @@ export function App() {
   async function publish() {
     if (!draft.accepted) throw new Error("请先确认投稿的公开范围。");
     if (!draft.body.trim()) throw new Error("先写下内容吧。");
-    if (
-      draft.channel === "suggestion" &&
-      (draft.title.trim().length < 4 || draft.body.trim().length < 10)
-    )
-      throw new Error("建议标题至少 4 字，详情至少 10 字。");
     if (!user) {
       authenticate({ kind: "compose" });
       return;
@@ -470,23 +454,15 @@ export function App() {
       clearDraft(input.channel);
       setDraft({ ...emptyDraft, channel: input.channel });
       setMode("mine");
-      setSection(
-        result.idea.channel === "suggestion" ? "suggestions" : "community",
-      );
+      setSection("community");
+      setOfficialOnly(false);
       setSearch("");
       setQuery("");
       setSort("new");
       setPage(1);
       refresh();
-      openIdea(
-        result.idea.id,
-        result.idea.channel === "suggestion" ? "suggestions" : "community",
-      );
-      notify(
-        result.idea.channel === "suggestion"
-          ? "建议已发布，大家可以来投票了。"
-          : "帖子已发布。",
-      );
+      openIdea(result.idea.id, "community");
+      notify("帖子已发布。");
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setUser(null);
@@ -559,6 +535,7 @@ export function App() {
   }
   function clearFilters() {
     setMode("public");
+    setOfficialOnly(false);
     setSearch("");
     setQuery("");
     setPage(1);
@@ -566,11 +543,12 @@ export function App() {
   function switchSection(next: Section) {
     setSection(next);
     clearFilters();
-    setSort(next === "suggestions" ? "likes" : "new");
+    setSort("new");
     const url = new URL(location.href);
     url.searchParams.set("view", next);
     url.searchParams.delete("entry");
     history.pushState({}, "", url);
+    document.getElementById("board")?.scrollIntoView();
   }
   const isSuggestions = section === "suggestions";
   const inlineNotice = notice && (
@@ -596,7 +574,8 @@ export function App() {
             <span className="brand-title">共创平台</span>
           </a>
           <nav className="main-nav" aria-label="主导航">
-            {config?.gameUrl && <a href={config.gameUrl}>试玩游戏 ↗</a>}
+            <a href="#board">玩家论坛</a>
+            <a href="#participate">参与共创</a>
           </nav>
           <div className="header-account">
             {sessionState === "loading" ? (
@@ -654,6 +633,16 @@ export function App() {
                         内容管理
                       </button>
                     )}
+                    {user.isOperator && (
+                      <button
+                        onClick={() => {
+                          setAccountOpen(false);
+                          setModal("official");
+                        }}
+                      >
+                        发布官方帖
+                      </button>
+                    )}
                     <button
                       disabled={Boolean(pending)}
                       onClick={() => void logout()}
@@ -685,65 +674,62 @@ export function App() {
           <div className="hero-shade" />
           <div className="hero-content">
             <h1 id="hero-title">
-              玩完了，<span>来聊聊。</span>
+              《7:55》<span>玩家论坛</span>
             </h1>
-            <p>聊游戏感受，也把你想玩的新模式、新剧情告诉我们。</p>
+            <p>聊剧情、解谜和攻略，也来看看大家的二创。</p>
+            <div className="hero-actions">
+              {config?.gameUrl ? (
+                <a className="button button-yellow" href={config.gameUrl}>
+                  进入游戏 ↗
+                </a>
+              ) : (
+                <p className="hero-availability">
+                  {authState === "loading"
+                    ? "正在读取游戏入口…"
+                    : authState === "error"
+                      ? "暂时无法读取游戏入口"
+                      : "游戏入口暂未开放"}
+                </p>
+              )}
+              <a className="hero-participate" href="#participate">
+                参与共创 ↓
+              </a>
+            </div>
+            {config?.gameUrl && forum?.gameAvailability && (
+              <p className="hero-availability">{forum.gameAvailability}</p>
+            )}
           </div>
         </section>
         <section className="community-shell" id="board" aria-label="共创平台">
-          <div className="primary-entrances" role="group" aria-label="选择板块">
-            <button
-              className={`entrance ${!isSuggestions ? "selected" : ""}`}
-              aria-pressed={!isSuggestions}
-              onClick={() => switchSection("community")}
-            >
-              <Icon name="chat" size={30} />
-              <span>
-                <strong>玩家社区</strong>
-                <small>发帖、评论、点赞</small>
-              </span>
-              <Icon name="arrow" size={18} />
-            </button>
-            <button
-              className={`entrance ${isSuggestions ? "selected" : ""}`}
-              aria-pressed={isSuggestions}
-              onClick={() => switchSection("suggestions")}
-            >
-              <Icon name="note" size={30} />
-              <span>
-                <strong>建议投递</strong>
-                <small>提建议，投票看排行</small>
-              </span>
-              <Icon name="arrow" size={18} />
-            </button>
-          </div>
           <div className="board-heading">
             <div>
               <h2>
                 {mode === "mine"
                   ? isSuggestions
-                    ? "我的建议"
+                    ? "我的往期建议"
                     : "我的帖子"
                   : mode === "operator"
                     ? "内容管理"
                     : isSuggestions
-                      ? "你想让游戏多点什么？"
-                      : "大家都在聊"}
+                      ? "往期建议"
+                      : "论坛帖子"}
               </h2>
-              <p>
-                {isSuggestions
-                  ? "主创团队会参考票数排行，与同学进一步讨论。"
-                  : "喜欢的片段、通关的感受，或者一句吐槽。"}
-              </p>
+              {isSuggestions && <p>新的创意请通过创意投稿问卷提交。</p>}
             </div>
-            <button className="button button-green" onClick={compose}>
-              <Icon name="plus" size={16} />
-              {isSuggestions ? "投递建议" : "发个帖子"}
-            </button>
+            {isSuggestions ? (
+              <button
+                className="button button-outline"
+                onClick={() => switchSection("community")}
+              >
+                返回论坛
+              </button>
+            ) : (
+              <button className="button button-green" onClick={compose}>
+                <Icon name="plus" size={16} /> 发个帖子
+              </button>
+            )}
           </div>
-          <div
-            className={`content-layout ${isSuggestions ? "with-ranking" : ""}`}
-          >
+          <div className="content-layout forum-layout">
             <div className="feed-column">
               <div className="feed-tools">
                 <div
@@ -752,27 +738,40 @@ export function App() {
                   aria-label={isSuggestions ? "建议排序" : "帖子排序"}
                 >
                   {(isSuggestions
-                    ? [
-                        ["likes", "投票排行"],
-                        ["new", "最新建议"],
-                      ]
+                    ? [["new", "最新归档"]]
                     : [
-                        ["new", "最新帖子"],
-                        ["likes", "热门帖子"],
+                        ["new", "最新"],
+                        ["likes", "热门"],
                       ]
                   ).map(([key, label]) => (
                     <button
                       key={key}
-                      className={sort === key ? "selected" : ""}
-                      aria-pressed={sort === key}
+                      className={
+                        !officialOnly && sort === key ? "selected" : ""
+                      }
+                      aria-pressed={!officialOnly && sort === key}
                       onClick={() => {
-                        setSort(key as "likes" | "new");
+                        setOfficialOnly(false);
+                        setSort(key as "new" | "likes");
                         setPage(1);
                       }}
                     >
                       {label}
                     </button>
                   ))}
+                  {!isSuggestions && (
+                    <button
+                      className={officialOnly ? "selected" : ""}
+                      aria-pressed={officialOnly}
+                      onClick={() => {
+                        setOfficialOnly(true);
+                        setSort("new");
+                        setPage(1);
+                      }}
+                    >
+                      官方帖
+                    </button>
+                  )}
                 </div>
                 <label className="search-box">
                   <Icon name="search" size={14} />
@@ -815,15 +814,10 @@ export function App() {
                 </div>
               ) : feed?.items.length ? (
                 <div className="feed">
-                  {feed.items.map((idea, index) => (
+                  {feed.items.map((idea) => (
                     <IdeaCard
                       key={idea.id}
                       idea={idea}
-                      rank={
-                        isSuggestions && sort === "likes"
-                          ? (page - 1) * 12 + index + 1
-                          : null
-                      }
                       pending={pending === idea.id}
                       onOpen={() => openIdea(idea.id)}
                       onLike={() =>
@@ -845,16 +839,12 @@ export function App() {
                       : mode === "mine"
                         ? "你还没有在这里发布内容"
                         : isSuggestions
-                          ? "第一份建议，从你开始"
-                          : "还没有帖子，来开个话题吧"}
+                          ? "还没有往期建议"
+                          : officialOnly
+                            ? "还没有官方帖"
+                            : "还没有帖子，来开个话题吧"}
                   </h3>
-                  <p>
-                    {query
-                      ? "换个关键词试试。"
-                      : isSuggestions
-                        ? "一个新模式、一段新剧情，都值得认真写下来。"
-                        : "聊聊《7:55》里让你印象最深的地方。"}
-                  </p>
+                  {query && <p>换个关键词试试。</p>}
                   {query && (
                     <button
                       className="text-button"
@@ -890,48 +880,11 @@ export function App() {
                 </nav>
               )}
             </div>
-            {isSuggestions && (
-              <aside
-                className="suggestion-ranking"
-                aria-labelledby="ranking-title"
-              >
-                <h3 id="ranking-title">
-                  <Icon name="flag" size={18} /> 建议排行榜
-                </h3>
-                <p className="ranking-subtitle">按票数排序 · 前 5 名</p>
-                {rankState === "loading" ? (
-                  <p className="rank-empty" role="status">
-                    正在更新排行…
-                  </p>
-                ) : rankState === "error" ? (
-                  <div className="rank-empty">
-                    <p>排行暂时没加载出来。</p>
-                    <button className="text-button" onClick={refresh}>
-                      重新加载
-                    </button>
-                  </div>
-                ) : rankings?.length ? (
-                  <ol className="rank-list">
-                    {rankings.map((idea, index) => (
-                      <li key={idea.id}>
-                        <span className="rank-number">{index + 1}</span>
-                        <button onClick={() => openIdea(idea.id)}>
-                          <strong>{idea.title}</strong>
-                          <small>{idea.likeCount} 票</small>
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                ) : (
-                  <p className="rank-empty">
-                    还没有建议，投递后就会出现在这里。
-                  </p>
-                )}
-                <p className="rank-footnote">
-                  每个账号每份建议可投 1 票，也可以取消。
-                </p>
-              </aside>
-            )}
+            <ForumLinks
+              config={forum}
+              loading={forumLoading}
+              onArchive={() => switchSection("suggestions")}
+            />
           </div>
         </section>
       </main>
@@ -939,7 +892,7 @@ export function App() {
         <span>
           <strong>7:55</strong> 共创平台
         </span>
-        <p>游客可浏览，登录后发帖、评论和投票。</p>
+        <p>游客可浏览和试玩。登录后可以发帖、评论和点赞。</p>
         {config?.gameUrl && (
           <a className="footer-game-link" href={config.gameUrl}>
             返回游戏 ↗
@@ -990,11 +943,7 @@ export function App() {
         </Dialog>
       )}
       {modal === "compose" && (
-        <Dialog
-          title={draft.channel === "suggestion" ? "建议投递" : "发布帖子"}
-          wide
-          onClose={closeModal}
-        >
+        <Dialog title="发布帖子" wide onClose={closeModal}>
           {inlineNotice}
           <ComposeForm
             draft={draft}
@@ -1002,6 +951,20 @@ export function App() {
             user={user}
             busy={pending === "publish"}
             onSubmit={publish}
+          />
+        </Dialog>
+      )}
+      {modal === "official" && user?.isOperator && (
+        <Dialog title="发布官方帖" wide onClose={closeModal}>
+          <OfficialPostForm
+            onPublished={(idea) => {
+              clearFilters();
+              setSort("new");
+              setSection("community");
+              refresh();
+              openIdea(idea.id, "community");
+              notify("官方帖已发布。");
+            }}
           />
         </Dialog>
       )}
@@ -1044,9 +1007,11 @@ export function App() {
               <article className="idea-detail">
                 <div className="idea-tags">
                   <span className="tag tag-green">
-                    {detail.channel === "suggestion"
-                      ? CATEGORIES[detail.category]
-                      : "玩家社区"}
+                    {detail.officialKind
+                      ? OFFICIAL_LABELS[detail.officialKind]
+                      : detail.channel === "suggestion"
+                        ? "往期建议"
+                        : "玩家帖子"}
                   </span>
                   {detail.spoiler && (
                     <span className="tag tag-spoiler">含剧透</span>
@@ -1080,33 +1045,43 @@ export function App() {
                 ) : (
                   <div className="idea-body">{detail.body}</div>
                 )}
-                <div className="detail-actions">
-                  <button
-                    className={`button ${detail.myLiked ? "button-liked" : "button-green"}`}
-                    aria-pressed={detail.myLiked}
-                    disabled={Boolean(pending) || detail.moderated}
-                    onClick={() =>
-                      void reactTo({
-                        kind: "like",
-                        id: detail.id,
-                        value: !detail.myLiked,
-                      })
-                    }
-                  >
-                    <Icon
-                      name={detail.channel === "suggestion" ? "up" : "heart"}
-                      size={16}
+                {!detail.contentHidden &&
+                  detail.officialKind &&
+                  detail.officialKind !== "announcement" && (
+                    <OfficialDetails
+                      key={`${detail.id}:${detail.revision}:${user?.id ?? "guest"}`}
+                      idea={detail}
+                      revealed={revealed}
+                      operator={Boolean(user?.isOperator)}
+                      feedbackUrl={forum?.feedbackUrl ?? null}
+                      onChanged={() => {
+                        refresh();
+                        notify("试玩信息已更新。");
+                      }}
                     />
-                    {detail.channel === "suggestion"
-                      ? detail.myLiked
-                        ? "已投票"
-                        : "投一票"
-                      : detail.myLiked
-                        ? "已点赞"
-                        : "点赞"}{" "}
-                    · {detail.likeCount}
-                    {detail.channel === "suggestion" ? " 票" : ""}
-                  </button>
+                  )}
+                <div className="detail-actions">
+                  {detail.channel === "suggestion" ? (
+                    <span className="form-note">
+                      历史票数 · {count(detail.likeCount)}
+                    </span>
+                  ) : (
+                    <button
+                      className={`button ${detail.myLiked ? "button-liked" : "button-green"}`}
+                      aria-pressed={detail.myLiked}
+                      disabled={Boolean(pending) || detail.moderated}
+                      onClick={() =>
+                        void reactTo({
+                          kind: "like",
+                          id: detail.id,
+                          value: !detail.myLiked,
+                        })
+                      }
+                    >
+                      <Icon name="heart" size={16} />
+                      {detail.myLiked ? "已点赞" : "点赞"} · {detail.likeCount}
+                    </button>
+                  )}
                   <button
                     className="button button-outline"
                     onClick={() => void share()}
@@ -1123,11 +1098,6 @@ export function App() {
                     </button>
                   )}
                 </div>
-                {detail.channel === "suggestion" && (
-                  <p className="form-note">
-                    主创团队会参考票数排行，与作者进一步讨论。
-                  </p>
-                )}
                 {shareUrl && (
                   <label className="share-fallback">
                     分享链接
@@ -1140,7 +1110,7 @@ export function App() {
                 )}
                 {confirmWithdraw && (
                   <div className="delete-confirm" role="alert">
-                    <p>撤回后，这条内容及评论将停止公开，并退出排行。</p>
+                    <p>撤回后，这条内容及评论将停止公开。</p>
                     <div>
                       <button
                         className="button button-danger"
@@ -1164,6 +1134,7 @@ export function App() {
                     idea={detail}
                     user={user}
                     revealed={revealed}
+                    readOnly={detail.channel === "suggestion"}
                     onLogin={() =>
                       authenticate({ kind: "comment", id: detail.id })
                     }
@@ -1191,13 +1162,11 @@ export function App() {
 
 function IdeaCard({
   idea,
-  rank,
   pending,
   onOpen,
   onLike,
 }: {
   idea: Idea;
-  rank: number | null;
   pending: boolean;
   onOpen: () => void;
   onLike: () => void;
@@ -1205,29 +1174,21 @@ function IdeaCard({
   const suggestion = idea.channel === "suggestion";
   return (
     <article
-      className={`idea-card ${suggestion ? "suggestion-card" : "post-card"}`}
+      className={`idea-card post-card ${idea.officialKind ? "official-card" : ""}`}
     >
-      {suggestion && (
-        <button
-          className={`vote-button ${idea.myLiked ? "liked" : ""}`}
-          disabled={pending || idea.moderated}
-          aria-label={`${idea.myLiked ? "取消投票" : "投票"}：${idea.title}`}
-          aria-pressed={idea.myLiked}
-          onClick={onLike}
-        >
-          <Icon name="up" size={20} />
-          <strong>{count(idea.likeCount)}</strong>
-          <small>
-            {pending ? "保存中" : idea.myLiked ? "已投票" : "投一票"}
-          </small>
-        </button>
-      )}
       <div className="card-main">
         <div className="idea-tags">
           {suggestion && (
             <span className="category-label">{CATEGORIES[idea.category]}</span>
           )}
-          {rank !== null && <span className="card-rank">第 {rank} 名</span>}
+          {idea.officialKind && (
+            <span className="tag tag-official">
+              {OFFICIAL_LABELS[idea.officialKind]}
+            </span>
+          )}
+          {idea.officialKind === "trial" && idea.status === "closed" && (
+            <span className="category-label">已暂停</span>
+          )}
           {idea.spoiler && <span className="tag tag-spoiler">含剧透</span>}
           {idea.moderated && <span className="tag tag-spoiler">已隐藏</span>}
         </div>
@@ -1255,7 +1216,9 @@ function IdeaCard({
               <Icon name="chat" size={15} />
               {idea.commentCount} 条评论
             </button>
-            {!suggestion && (
+            {suggestion ? (
+              <span>{count(idea.likeCount)} 历史票</span>
+            ) : (
               <button
                 className={`post-like ${idea.myLiked ? "liked" : ""}`}
                 aria-label={`${idea.myLiked ? "取消点赞" : "点赞"}：${idea.title}`}

@@ -5,6 +5,7 @@ import {
   commentSchema,
   type User,
   type CreateIdea,
+  type CreateOfficialPost,
   type IdeaListQuery,
   type Idea,
   type OperatorUpdate,
@@ -37,7 +38,8 @@ export interface AuthTransaction {
 }
 const selection = `SELECT i.id, i.title, i.body, i.chapter_id AS "chapterId", i.category, i.spoiler,
   (i.production_started_at IS NOT NULL) AS "hasProductionStarted",
-  i.anonymous, i.channel, i.status, i.revision, i.adaptation_consent AS "adaptationConsent",
+  i.anonymous, i.channel, i.status, i.revision, i.official_kind AS "officialKind",
+  i.adaptation_consent AS "adaptationConsent",
   json_build_object('mode',i.credit_mode,'name',i.credit_name) AS credit,
   json_build_object('id',m.id,'nickname',m.nickname) AS author,
   i.created_at AS "createdAt", COALESCE(l.n,0)::int AS "likeCount",
@@ -69,7 +71,7 @@ function asIdea(
     author: row.anonymous ? { id: null, nickname: "匿名同学" } : author,
     isOwner,
     contentHidden,
-    canWithdraw: isOwner && !row.hasProductionStarted,
+    canWithdraw: isOwner && !row.hasProductionStarted && !row.officialKind,
     adaptationConsent: isOwner || operator ? row.adaptationConsent : null,
     credit: isOwner || operator ? row.credit : null,
     createdAt: new Date(row.createdAt as string | Date).toISOString(),
@@ -270,6 +272,8 @@ export function createCommunityStore(pool: pg.Pool) {
         filters.push("i.channel='suggestion'");
       if (query.section === "community")
         filters.push("i.channel<>'suggestion'");
+      if (query.official)
+        filters.push(query.official === "true" ? "i.official_kind IS NOT NULL" : "i.official_kind IS NULL");
       for (const field of ["channel", "status"] as const) {
         if (query[field]) {
           values.push(query[field]);
@@ -365,6 +369,38 @@ export function createCommunityStore(pool: pg.Pool) {
         );
       return id;
     },
+    async createOfficial(operatorId: string, input: CreateOfficialPost): Promise<string> {
+      const id = randomUUID();
+      const trial = input.kind === "trial" ? input : null;
+      const credit = trial?.credit || null;
+      const status = trial ? "playable" : "received";
+      await pool.query(
+        `WITH created AS (
+          INSERT INTO ideas (id,author_id,chapter_id,title,body,category,spoiler,channel,official_kind,status,
+            credit_mode,credit_name,production_started_at)
+          VALUES ($1,$2,'general',$3,$4,'gameplay',$5,'post',$6,$7,
+            CASE WHEN $8::text IS NULL THEN 'anonymous' ELSE 'custom' END,COALESCE($8,''),CASE WHEN $7='playable' THEN now() END)
+          RETURNING id
+        )
+        INSERT INTO idea_updates (id,idea_id,operator_id,status,note,play_url,version,credit)
+        SELECT $9,created.id,$2,$7,$10,$11,$12,$8 FROM created WHERE $10::text IS NOT NULL`,
+        [
+          id,
+          operatorId,
+          input.title,
+          input.body,
+          input.spoiler,
+          input.kind,
+          status,
+          credit,
+          randomUUID(),
+          trial?.note ?? (input.kind === "guide" ? "适用版本" : null),
+          trial?.playUrl ?? null,
+          input.kind === "announcement" ? null : input.version,
+        ],
+      );
+      return id;
+    },
     async react(
       id: string,
       memberId: string,
@@ -416,7 +452,7 @@ export function createCommunityStore(pool: pg.Pool) {
     },
     async remove(id: string, authorId: string) {
       const result = await pool.query(
-        "UPDATE ideas SET deleted_at=now() WHERE id=$1 AND author_id=$2 AND deleted_at IS NULL AND production_started_at IS NULL RETURNING id",
+        "UPDATE ideas SET deleted_at=now() WHERE id=$1 AND author_id=$2 AND deleted_at IS NULL AND production_started_at IS NULL AND official_kind IS NULL RETURNING id",
         [id, authorId],
       );
       if (!result.rowCount)
@@ -435,7 +471,12 @@ export function createCommunityStore(pool: pg.Pool) {
       const idea = await this.get(id, viewerId, operator, reveal);
       if (idea.contentHidden) return { items: [] };
       const result = await pool.query(
-        `SELECT u.id,u.status,u.note,u.play_url AS "playUrl",u.version,u.credit,u.created_at AS "createdAt"
+        `SELECT u.id,u.status,u.note,
+          CASE WHEN i.official_kind IS DISTINCT FROM 'trial' OR
+            (i.status='playable' AND i.hidden_at IS NULL
+              AND row_number() OVER (ORDER BY u.created_at DESC,u.id DESC)=1)
+            THEN u.play_url END AS "playUrl",
+          u.version,u.credit,u.created_at AS "createdAt"
         FROM idea_updates u JOIN ideas i ON i.id=u.idea_id JOIN chapters c ON c.id=i.chapter_id
         WHERE ${visible} AND i.id=$3 AND (NOT i.spoiler OR i.author_id=$1 OR $2::boolean OR $4::boolean)
         ORDER BY u.created_at,u.id`,
@@ -633,11 +674,14 @@ export function createCommunityStore(pool: pg.Pool) {
           published: ["published", "playable"],
           closed: ["closed", "discussion"],
         };
-        if (!paths[row.status]?.includes(input.status))
+        const allowed = row.official_kind === "trial"
+          ? ["playable", "closed"].includes(input.status) && (input.status !== "closed" || input.playUrl === null)
+          : !row.official_kind && paths[row.status]?.includes(input.status);
+        if (!allowed)
           throw new CommunityError(
             409,
             "CONFLICT",
-            "请按讨论、制作、试玩、发布的顺序推进。",
+            row.official_kind ? "官方试玩只能发布、换版或暂停，暂停时请清空试玩链接。" : "请按讨论、制作、试玩、发布的顺序推进。",
           );
         if (
           ["production", "playable", "published"].includes(input.status) &&
@@ -666,7 +710,7 @@ export function createCommunityStore(pool: pg.Pool) {
           [id, input.status, input.spoiler],
         );
         await client.query(
-          `INSERT INTO idea_updates(id,idea_id,operator_id,status,note,play_url,version,credit) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+          `INSERT INTO idea_updates(id,idea_id,operator_id,status,note,play_url,version,credit,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,clock_timestamp())`,
           [
             randomUUID(),
             id,

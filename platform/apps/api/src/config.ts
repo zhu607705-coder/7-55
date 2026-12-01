@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { safeLinkSchema } from "@755/contracts";
+
+const optionalValue = (schema: z.ZodType<string>) =>
+  z.preprocess((value) => value === "" ? undefined : value, schema.optional());
 
 const environmentSchema = z.object({
   NODE_ENV: z
@@ -32,6 +36,11 @@ const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().url().optional(),
   ),
+  FORUM_FEEDBACK_URL: optionalValue(safeLinkSchema),
+  FORUM_CREATIVITY_URL: optionalValue(safeLinkSchema),
+  FORUM_GROUP_URL: optionalValue(safeLinkSchema),
+  FORUM_GROUP_CONTACT: optionalValue(z.string().trim().min(1).max(100)),
+  FORUM_GAME_AVAILABILITY: optionalValue(z.string().trim().min(1).max(180)),
 });
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env) {
@@ -110,6 +119,13 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env) {
       .map((value) => value.trim())
       .filter(Boolean),
     gameUrl: value.LOCAL_GAME_EXPORT_DIR ? publicOrigin + "/game/" : value.GAME_URL,
+    forum: {
+      feedbackUrl: value.FORUM_FEEDBACK_URL ?? null,
+      creativityUrl: value.FORUM_CREATIVITY_URL ?? null,
+      groupUrl: value.FORUM_GROUP_URL ?? null,
+      groupContact: value.FORUM_GROUP_CONTACT ?? null,
+      gameAvailability: value.FORUM_GAME_AVAILABILITY ?? null,
+    },
     gameExportDir: value.LOCAL_GAME_EXPORT_DIR,
     publicOrigin,
     secureCookies: origin.protocol === "https:",
