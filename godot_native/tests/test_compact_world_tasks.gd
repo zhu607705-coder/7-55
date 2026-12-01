@@ -19,21 +19,25 @@ func setup_world(dimensions: Vector2i,bag_open:=false) -> void:
 	state.d.playerName="这是一个很长的角色名字用于检查顶部入口不会随世界文字挤出画面"
 	state.d.native.log=[{"text":"这是一条很长的已见记录，用来确认任务入口不会把历史文本放进顶部工具栏。","time":"fixture"}]
 	current_size=dimensions;root.size=dimensions;shell.size=Vector2(dimensions)
-	shell.mobile_world=true;shell.compact_inventory_open=bag_open;shell._refresh();await frames(6)
+	shell.mobile_world=true;shell._refresh();await frames(6)
+	if bag_open: await click(shell.inventory_handle)
 	shell.world.set_process(false)
 	for host in [shell.c3_scene_host,shell.c3_narrative_host]:
 		if is_instance_valid(host):host.set_process(false)
 	shell.world.grab_focus()
 func presentation() -> Dictionary:
 	return {"phone_size":shell.phone.size,"phone_scale":shell.phone.scale,"phone_position":shell.phone.position,"world_size":shell.world.size,"world_scale":shell.world_frame.scale,"world_rect":shell.world_frame.get_global_rect(),"viewport":shell.world_viewport.size,"player":shell.world.player,"camera":shell.world.camera,"zoom":shell.world.zoom,"pan":shell.world.pan_offset,"bag":shell.compact_inventory_open,"controls":shell.world.mobile_control_metrics()}
-func check_top_row() -> void:
+func check_pocket() -> void:
 	var tasks:Control=shell.world_tasks
-	check(tasks.is_visible_in_tree() and not tasks.disabled,"compact world exposes enabled direct Tasks entry")
+	check(tasks.is_visible_in_tree() and not tasks.disabled,"open bag exposes the existing journal")
 	check(tasks.text.is_empty() and tasks.get("glyph")=="journal" and tasks.size.is_equal_approx(Vector2(44,44)) and tasks.scale==Vector2.ONE and tasks.get_global_rect().size.x>=43.99 and tasks.get_global_rect().size.y>=43.99,"journal is a quiet glyph with a physical44px target")
-	check(shell.world_view.get_global_rect().encloses(tasks.get_global_rect()) and tasks.position.y>=shell.world_view.get_global_rect().end.y-60,"journal fits the actual game image's lower edge")
+	check(shell.world_view.get_global_rect().encloses(tasks.get_global_rect()) and tasks.position.y>=shell.world_view.get_global_rect().end.y-60*tasks.scale.y,"journal fits the actual game image's lower edge")
 	check(not tasks.get_global_rect().intersects(shell.mobile_back.get_global_rect()),"Tasks does not cover return-to-phone")
-	check(tasks.position.x<shell.world_mode.position.x and shell.world_mode.position.x<shell.mobile_back.position.x and tasks.position.y==shell.mobile_back.position.y,"Tasks and mode share the right footer with the phone")
-	check(not shell.inventory_dock.get_global_rect().intersects(tasks.get_global_rect()),"right footer stays outside the inventory strip")
+	var journal_rect:=tasks.get_global_rect()
+	var mode_rect:Rect2=shell.world_mode.get_global_rect()
+	var slots:Rect2=shell.inventory_scroll.get_global_rect()
+	check(journal_rect.end.x<=mode_rect.position.x and is_equal_approx(journal_rect.position.y,mode_rect.position.y),"journal and mode line up without overlapping")
+	check(shell.inventory_dock.get_global_rect().encloses(journal_rect) and journal_rect.end.x<=slots.position.x,"journal uses its own space inside the shared pocket")
 	check(shell.world_view.get_global_rect().encloses(tasks.get_global_rect()),"system icon overlays the playfield without reserving an outer toolbar")
 	if shell.inventory_handle.visible:
 		check(not tasks.get_global_rect().intersects(shell.inventory_handle.get_global_rect()),"Tasks does not overlap portrait or landscape bag handle")
@@ -47,7 +51,7 @@ func check_theme() -> void:
 		var style:StyleBox=button.get_theme_stylebox(name)
 		check(style.get_minimum_size()==reference.get_minimum_size(),"button state preserves hit-area geometry: "+name)
 	check(button.get_theme_stylebox("focus").border_width_left>=2,"Tasks retains visible keyboard focus outline")
-	var slots:Array=[shell.world_tasks,shell.world_mode,shell.mobile_back,shell.phone_world_return]
+	var slots:Array=[shell.world_tasks,shell.world_mode,shell.phone_world_return]
 	slots.append_array(shell.inventory_buttons.get_children())
 	for slot:Button in slots:
 		for state_name:String in ["normal","hover","pressed","hover_pressed","disabled"]:
@@ -57,10 +61,13 @@ func check_theme() -> void:
 			else:
 				check(slot.get_meta("tactile_variant")=="ghost" and plate.content_margin_left==0,"navigation uses shared ghost while keeping hit layout")
 func journal_round_trip(method: String) -> void:
-	var before:=JSON.stringify(state.d);var layout:=presentation();var count:=actions.size()
+	var before:=JSON.stringify(state.d);var count:=actions.size()
 	# Hold a real pending floor gesture while a different pointer opens Tasks.
 	var pending:=InputEventScreenTouch.new();pending.index=9;pending.position=world_screen(shell.world.mobile_control_metrics().gestureArea.get_center());pending.pressed=true;event(pending);await frames(2)
 	check(shell.world.direct_gestures.has_active(),"real floor press owns a gesture before Tasks opens")
+	# The real finger selects touch controls; compare the journal against that same input state.
+	var layout:=presentation()
+	check(layout.controls.has("stick"),"touch has revealed the stick before opening the journal")
 	if method=="keyboard":shell.world_tasks.grab_focus();await press(KEY_SPACE)
 	elif method=="touch":
 		var point:Vector2=shell.world_tasks.get_global_rect().get_center();touch(point,true);touch(point,false);await frames()
@@ -69,7 +76,7 @@ func journal_round_trip(method: String) -> void:
 	if not is_instance_valid(shell.modal):return
 	check(node("JournalObjective").text==state.objective() and node("JournalNextStep").text.contains("调配台"),"direct journal shows the current earned-fact objective")
 	check(shell.modal.find_children("NativeJournal","",true,false).size()==1,"direct entry mounts exactly one journal")
-	check(shell.world_tasks.disabled and shell.inventory_handle.disabled,"journal blocks background top-row and inventory input")
+	check(shell.world_tasks.disabled and shell.inventory_handle.disabled,"journal blocks the background bag and its controls")
 	check(not shell.world.direct_gestures.has_active() and shell.world._floor_route.is_empty(),"opening ends the outstanding floor gesture and route")
 	pending.pressed=false;pending.canceled=true;event(pending);await frames(2)
 	check(root.gui_get_focus_owner()==node("JournalResume"),"existing resume button receives keyboard focus")
@@ -94,7 +101,8 @@ func phone_round_trip() -> void:
 	check(back!=null and back.visible and back.get("glyph")=="map","phone has the matching bottom-right return map icon")
 	if back==null:return
 	await click(back)
-	check(shell.world_tasks.visible and not shell.phone.visible and shell.world_frame.visible,"normal phone return restores direct Tasks")
+	check(shell.inventory_handle.visible and not shell.world_tasks.visible and not shell.phone.visible and shell.world_frame.visible,"normal phone return restores the closed bag")
+	await click(shell.inventory_handle)
 	check(presentation()==geometry and state.d.canteenHunt==hunt,"phone round trip preserves world, phone and story facts")
 func restored_movement() -> void:
 	await click(shell.world_tasks);await frames();await click(node("JournalResume"))
@@ -127,7 +135,7 @@ func guards() -> void:
 	shell.world.capture_mode=true;await rejected_press("capture");shell.world.capture_mode=false
 	shell.world_effect=Control.new();shell.world_effect.set_meta("blocks_input",true);shell.add_child(shell.world_effect)
 	await rejected_press("world effect");shell.world_effect.free();shell.world_effect=null
-	await setup_world(current_size)
+	await setup_world(current_size,true)
 	shell._open_game({"script":"res://scripts/games/virtual_run.gd","viewport":[430,860]});await frames()
 	check(not shell.world_tasks.visible,"active minigame hides the Tasks entry")
 	await rejected_press("minigame")
@@ -146,7 +154,11 @@ func run() -> void:
 	state.action_completed.connect(func(id,_a,_b,_result):actions.append(id))
 	for dimensions in [Vector2i(390,844),Vector2i(430,860),Vector2i(844,390),Vector2i(860,430)]:
 		for bag_open in [false,true]:
-			await setup_world(dimensions,bag_open);check_top_row();check_theme()
+			await setup_world(dimensions,bag_open)
+			if not bag_open:
+				check(not shell.world_tasks.visible,"closed bag hides the journal")
+				await click(shell.inventory_handle)
+			check_pocket();check_theme()
 			for method in ["pointer","keyboard","touch"]:await journal_round_trip(method)
 			await phone_round_trip()
 			await restored_movement()
@@ -158,12 +170,13 @@ func run() -> void:
 			shell._close_modal();state.story_reset.emit();state.d=earned.duplicate(true)
 			current_size=dimensions;root.size=dimensions;shell.size=Vector2(dimensions);shell.mobile_world=true
 			shell.compact_inventory_open=false;shell._refresh();await frames(6)
+			await click(shell.inventory_handle)
 			shell.world.set_process(false)
 			for host in [shell.c3_scene_host,shell.c3_narrative_host]:
 				if is_instance_valid(host):host.set_process(false)
-			check_top_row()
+			check_pocket()
 			for method in ["pointer","keyboard","touch"]:await journal_round_trip(method)
-	await setup_world(Vector2i(1440,900))
+	await setup_world(Vector2i(1440,900),true)
 	check(shell.world_tasks.visible and not shell.phone.visible and shell.world.size==Vector2(960,540),"desktop exposes world tasks and retains authored viewport")
 	shell.world_tasks.pressed.emit();await frames();check(is_instance_valid(shell.modal),"desktop uses the same world Tasks path");shell._close_modal()
 	var output:=OS.get_environment("UI_QA_REPORT")

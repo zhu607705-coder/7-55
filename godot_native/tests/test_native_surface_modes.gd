@@ -103,8 +103,12 @@ func run() -> void:
 		check(shell.phone.visible and state.d.ui.controlCenterOpen,"Control Center owns input")
 		state.d.ui.controlCenterOpen=false; shell._refresh_control_center(); await frames()
 		await click(shell.phone_world_return); exclusive("world")
-		check(not shell.inventory_handle.visible,"inline items have no bag-toggle icon")
-		check(shell.inventory_dock.visible,"single world inventory opens")
+		check(shell.inventory_handle.visible and not shell.inventory_dock.visible and not shell.world_tasks.visible,"return from phone restores the closed bag")
+		var layout_before:Rect2=shell.world_view.get_global_rect()
+		var camera_before:Vector2=shell.world.camera
+		await click(shell.inventory_handle)
+		check(shell.inventory_dock.visible and shell.world_tasks.visible and shell.world_mode.visible==state.mode_switch_unlocked(),"bag shows items and the original eligible tools")
+		check(shell.world_view.get_global_rect()==layout_before and shell.world.camera==camera_before,"bag opening does not resize or reframe the map")
 		check(Rect2(Vector2.ZERO,Vector2(view)).encloses(shell.inventory_dock.get_global_rect()),"inventory stays inside viewport")
 		# Rotation changes geometry only, including a phone opened over a world.
 		await key(KEY_P); exclusive("phone")
@@ -126,6 +130,45 @@ func run() -> void:
 	root.size=Vector2i(1440,900); shell=load("res://scenes/main.tscn").instantiate(); root.add_child(shell); await frames()
 	exclusive("phone")
 	check(shell.phone_world_return.visible,"controller phone handoff retains explicit world return")
+	await check_shared_bag()
 	await close_shell()
 	print("NATIVE_SURFACE_MODES: ",checks," checks; ",failures," failures")
 	quit(1 if failures else 0)
+
+
+func check_shared_bag() -> void:
+	var scenes:Dictionary={
+		"c2-dorm-exit":"dorm_hub",
+		"c2-library-gate":"campus_bootstrap",
+		"c2-seat-receipt":"library_interior",
+		"c3-canteen-drinks":"canteen_interior",
+		"c3-theater-program":"theater_interior",
+		"c3-qizhen-gate":"campus_qizhen_loop",
+		"c3-qizhen-open-water":"qizhen_lake",
+		"c4-755-room204-1850":"duan_yongping_temporal_maze",
+	}
+	await create_shell(Vector2i(1280,720))
+	for checkpoint:String in scenes:
+		check(state.begin_checkpoint(checkpoint),"authored carry fixture: "+checkpoint)
+		await frames(6)
+		var scene:String=scenes[checkpoint]
+		check(shell.world.scene_id==scene and shell.world_frame.visible,"real scene is visible: "+scene)
+		check(shell.inventory_handle.visible and not shell.world_tasks.visible and not shell.inventory_dock.visible,"ordinary entry closes the shared bag: "+scene)
+		var bag:Rect2=shell.inventory_handle.get_global_rect()
+		var phone_target:Rect2=shell.mobile_back.get_global_rect()
+		check(is_equal_approx(bag.end.x,phone_target.position.x) and bag.position.y<phone_target.position.y and phone_target.size.x>=44,"phone is at the bag's lower right: "+scene)
+		await click(shell.inventory_handle)
+		check(shell.inventory_dock.visible and shell.world_tasks.visible and shell.world_mode.visible==state.mode_switch_unlocked(),"same bag reveals eligible tools: "+scene)
+		if scene=="library_interior":
+			var proof:Button=shell.inventory_buttons.get_node_or_null("WorldItem_bagNonPersonProof")
+			check(proof!=null and proof.is_visible_in_tree(),"owned proof is available inside the personal bag")
+			if proof!=null:
+				shell.inventory_scroll.ensure_control_visible(proof);await frames()
+				proof.grab_focus();await key(KEY_ENTER)
+				var seal:Control=shell.find_child("LibraryProofSeal",true,false)
+				check(is_instance_valid(shell.modal) and seal!=null and seal.get_child(0).text=="非本人","owned paper shows the original red verdict")
+				await key(KEY_ESCAPE)
+		await click(shell.mobile_back)
+		check(shell.phone.visible and shell.phone.find_child("SourceHomeArtwork",true,false)!=null,"same phone home renders from "+scene)
+		await click(shell.phone_world_return)
+		check(shell.world.scene_id==scene and shell.world_frame.visible and not shell.inventory_dock.visible,"return preserves the scene and closes the bag: "+scene)

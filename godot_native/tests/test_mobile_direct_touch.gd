@@ -71,7 +71,7 @@ func visible_pick(id := TARGET_ID) -> Vector2:
 			var next: float = point.distance_to(rect.get_center())
 			if next < distance: best=source_screen(point); distance=next
 	return best
-func fixture(dimensions := Vector2i(390,844), insets := Vector4.ZERO, bag := false) -> void:
+func fixture(dimensions := Vector2i(390,844), insets := Vector4.ZERO, bag := false, touchscreen := true) -> void:
 	if is_instance_valid(shell):
 		await shell.shutdown(); shell.queue_free(); await frames(2)
 	check(state.begin_checkpoint("c2-dorm-exit"),"source dorm checkpoint is available")
@@ -82,9 +82,14 @@ func fixture(dimensions := Vector2i(390,844), insets := Vector4.ZERO, bag := fal
 	root.size = dimensions
 	shell = load("res://tests/fixtures/mobile_safe_area_shell.gd").new(); shell.test_safe_insets = insets
 	shell.size = Vector2(dimensions)
-	root.add_child(shell); shell.mobile_world = true; shell.compact_inventory_open = bag
+	root.add_child(shell); shell.mobile_world = true
 	shell._refresh(); shell._layout(); await frames(8)
+	if bag:
+		var position:Vector2=shell.inventory_handle.get_global_rect().get_center()
+		touch(position,true);touch(position,false);await frames()
+		check(shell.inventory_dock.visible,"touch opens bag for the inventory fixture")
 	shell.world.set_process(false); shell.world.native_dorm.set_process(false)
+	shell.world.touch_controls=touchscreen # Explicit simulated input capability, independent of window dimensions.
 	shell.world.player = NEAR; shell.world.pan_offset = Vector2.ZERO
 	shell.world._sync_player(); shell.world._process(0)
 	shell.world.subtitle = ""; shell.world.transition_alpha = 0
@@ -108,9 +113,9 @@ func assert_layout(insets: Vector4) -> void:
 	check(metrics.stick.size.x*shell.world.hud_display_scale()>=44,"stick retains at least44 physical pixels")
 	check(metrics.gestureArea==shell.world.exploration_safe_rect(),"gesture area is actual visible scene, with no control strip")
 	check(safe.encloses(shell.world_frame.get_global_rect()),"world frame fits platform safe area")
-	for control:Control in [shell.mobile_back,shell.world_tasks,shell.world_mode,shell.inventory_dock]:
+	for control:Control in [shell.mobile_back,shell.inventory_handle,shell.world_tasks,shell.world_mode,shell.inventory_dock]:
 		if control.visible:check(safe.encloses(control.get_global_rect()),control.name+" fits platform safe area")
-	check(not shell.inventory_handle.visible,"local bag toggle remains removed")
+	check(shell.inventory_handle.visible and not shell.inventory_handle.get_global_rect().intersects(shell.mobile_back.get_global_rect()),"bag and phone have separate touch targets")
 	check(not shell.inventory_dock.visible or shell.world_view.get_global_rect().encloses(shell.inventory_dock.get_global_rect()),"existing inline inventory remains inside game viewport")
 	var map:Rect2=shell.world_view.get_global_rect()
 	var back:Rect2=shell.mobile_back.get_global_rect()
@@ -157,7 +162,7 @@ func assert_mobile_plaque_at_bottom(label: String) -> void:
 	var stick_screen:=Rect2(world_screen(stick.position),world_screen(stick.end)-world_screen(stick.position))
 	for character:Rect2 in characters:
 		if character.intersects(stick_screen):visible_overlap=true
-		for control:Control in [shell.world_tasks,shell.world_mode,shell.mobile_back,shell.inventory_dock]:
+		for control:Control in [shell.world_tasks,shell.world_mode,shell.mobile_back,shell.inventory_handle,shell.inventory_dock]:
 			if control.is_visible_in_tree() and character.intersects(control.get_global_rect()):visible_overlap=true
 		if not region.encloses(character) or not safe.encloses(character):characters_contained=false
 	check(not characters.is_empty(),label+" checks actual nonblank character bounds")
@@ -203,7 +208,7 @@ func test_direct_tap() -> void:
 	check(not shell.world.selected_overlay.plaque.visible,"range exit clears confirmed title")
 func test_long_confirmed_paper() -> void:
 	for dimensions:Vector2i in [Vector2i(390,844),Vector2i(568,320),Vector2i(844,390)]:
-		await fixture(dimensions)
+		await fixture(dimensions,Vector4.ZERO,true)
 		# Presentation-only long-copy fixture. Interaction still begins with an
 		# ordinary source-object tap; no controller result is injected.
 		var point:=visible_pick();touch(point,true);touch(point,false);await frames(8)
@@ -277,7 +282,7 @@ func test_root_capture() -> void:
 
 func test_interrupted_ownership() -> void:
 	for boundary in ["focus","resize","modal","phone","inventory"]:
-		await fixture();var point:=visible_pick();var count:=action_count()
+		await fixture(Vector2i(390,844),Vector4.ZERO,boundary=="inventory");var point:=visible_pick();var count:=action_count()
 		touch(point,true,5);await frames();check(shell.world.direct_gestures.has_active(),boundary+" begins with an owned scene pointer")
 		var item:Control=shell.inventory_buttons.get_node_or_null("WorldItem_campusCard")
 		match boundary:
@@ -325,7 +330,7 @@ func test_inventory_first_and_focus() -> void:
 	touch(point,false,0);touch(item.get_global_rect().get_center(),false,1);await frames()
 	held_clear("inventory multitouch release")
 	check(action_count()==count and not lamp() and state.d.items.campusCard,"inventory sequence cannot confirm object or consume wrong item")
-	check(not shell.inventory_handle.visible and shell.inventory_dock.visible,"local inline inventory stays exposed without bag toggle")
+	check(shell.inventory_handle.visible and shell.inventory_dock.visible,"owned items stay accessible in the opened bag")
 
 func test_locomotion_stick() -> void:
 	await fixture()
@@ -359,7 +364,7 @@ func test_locomotion_stick() -> void:
 	check(shell.world.camera==released_camera and action_count()==count,"remaining ignored finger cannot pan or interact after owner release")
 	check(action_count()==count,"stick release never confirms nearby object")
 	for boundary in ["cancel","focus","application_focus","resize","modal","inventory"]:
-		await fixture()
+		await fixture(Vector2i(390,844),Vector4.ZERO,boundary=="inventory")
 		rect=shell.world.mobile_control_metrics().stick;center=world_screen(rect.get_center())
 		touch(center,true,12);drag(center+Vector2(25,0),Vector2(25,0),12)
 		check(shell.world.touch_axis.length()>0,boundary+" starts with held locomotion")
@@ -376,8 +381,27 @@ func test_locomotion_stick() -> void:
 		await frames();held_clear("stick "+boundary)
 		touch(center,false,12);await frames();held_clear("stick late release "+boundary)
 
+func test_small_desktop_and_touch_switch() -> void:
+	await fixture(Vector2i(1000,430), Vector4.ZERO, false, false)
+	var w:Control=shell.world
+	check(w.mobile_exploration and not w.mobile_control_metrics().has("stick"),"compact mouse window has no painted stick or hit target")
+	var lamp_point:=visible_pick()
+	var before:=action_count()
+	mouse(lamp_point,true);mouse(lamp_point,false);await frames()
+	check(action_count()==before+1 and not w.mobile_control_metrics().has("stick"),"physical mouse reaches the original object without enabling touch controls")
+	touch(lamp_point,true,6);touch(lamp_point,false,6);await frames()
+	check(action_count()==before+2 and w.mobile_control_metrics().has("stick"),"first real finger reaches the object and reveals the touch stick")
+	var center:=world_screen(w.mobile_control_metrics().stick.get_center())
+	touch(center,true,6);drag(center+Vector2(24,0),Vector2(24,0),6)
+	check(w.touch_axis.length()>0,"new finger steers the visible stick")
+	mouse(lamp_point,true,InputEvent.DEVICE_ID_EMULATION);mouse(lamp_point,false,InputEvent.DEVICE_ID_EMULATION)
+	check(w.mobile_control_metrics().has("stick") and w.touch_axis.length()>0,"synthetic mouse never changes the touch layout")
+	touch(center,false,6);w.grab_focus()
+	key(KEY_D,true);w._process(.035);key(KEY_D,false);await frames()
+	check(not w.mobile_control_metrics().has("stick") and w.touch_axis==Vector2.ZERO,"switching to keyboard retires stick geometry and movement")
+
 func test_keyboard() -> void:
-	await fixture(Vector2i(1440,900))
+	await fixture(Vector2i(1440,900), Vector4.ZERO, false, false)
 	check(not shell.world.mobile_exploration and shell.world.size==Vector2(960,540),"desktop keeps canonical world")
 	shell.world.grab_focus(); var count:=action_count(); key(KEY_SPACE,true); key(KEY_SPACE,false); await frames()
 	check(action_count()==count+1 and lamp(),"desktop Space retains existing nearby interaction")
@@ -424,6 +448,7 @@ func run() -> void:
 	await test_world_replacement()
 	await test_inventory_first_and_focus()
 	await test_locomotion_stick()
+	await test_small_desktop_and_touch_switch()
 	await test_keyboard()
 	await test_browser_cancel_boundary()
 	check(Input.emulate_mouse_from_touch==emulation_before,"test and runtime preserve platform touch-emulation setting")

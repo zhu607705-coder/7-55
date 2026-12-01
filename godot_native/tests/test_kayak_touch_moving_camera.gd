@@ -50,6 +50,7 @@ func run()->void:
  for reason:String in ["focus","zoom","pan","mode","phone","modal","scene"]:
   await moving_fixture();world=shell.world
   var held_model:RefCounted=world.kayak
+  if reason=="modal":await open_bag_for_journal()
   point=center("right");finger(point,true)
   check(world.direct_gestures.has_active(),reason+" case owns a finger before interruption")
   match reason:

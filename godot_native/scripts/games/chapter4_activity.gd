@@ -1,4 +1,5 @@
 extends Control
+const DeviceProfile=preload("res://scripts/device_profile.gd")
 signal completed(result: Dictionary)
 signal cancelled
 signal presentation_requested(id: String,payload: Dictionary)
@@ -178,7 +179,7 @@ func _build() -> void:
 			body.text="WASD / 方向键移动；按住地面可指向移动。不要让保安追上。"
 			player_art=WalkArt.texture("up")
 			if ResourceLoader.exists("res://assets/rpg/npcs/finale/guard_walk_up_8frame.png"): guard_art=load("res://assets/rpg/npcs/finale/guard_walk_up_8frame.png")
-			chase_touch_enabled=DisplayServer.is_touchscreen_available()
+			chase_touch_enabled=DeviceProfile.uses_touch_controls()
 			chase_view=ChaseView.new();add_child(chase_view)
 			chase_overview=ChaseView.new();chase_overview.overview=true;add_child(chase_overview)
 			chase_status=Label.new();chase_status.add_theme_color_override("font_color",Color("edf4dc"));add_child(chase_status)
@@ -466,7 +467,7 @@ func _chase_input(event:InputEvent)->bool:
 			return false
 		# The first real finger must not rebuild a Return/Retry button beneath
 		# its own press. Capability detection already enables hardware touch.
-		if not chase_touch_seen and not Rect2(controls.position,controls.size).has_point(event.position):
+		if event.device!=InputEvent.DEVICE_ID_EMULATION and not chase_touch_seen and not Rect2(controls.position,controls.size).has_point(event.position):
 			chase_touch_seen=true
 			if not chase_touch_enabled:chase_touch_enabled=true;_chase_buttons();_layout_chase()
 		return _chase_pointer_begin(event.position,event.index)

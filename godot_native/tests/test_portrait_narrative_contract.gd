@@ -72,10 +72,10 @@ func run() -> void:
 		var at:float=session.elapsed_ms
 		host.tick(100,false)
 		check(session.elapsed_ms==at and world.mobile_exploration,"paused ordinary dialogue keeps exploration and source timing")
-		# Every source line fits with the permanent inline inventory, including landscape.
+		# Every source line fits with the bag open or shut, including landscape.
 		for bag_open in [false,true]:
 			shell.compact_inventory_open=bag_open; shell._layout(); await frames(); host.tick(0,true)
-			check(not shell.inventory_handle.visible and shell.inventory_dock.visible,"source lines use the permanent inline inventory without a bag switch")
+			check(shell.inventory_handle.visible and shell.inventory_handle.disabled and shell.inventory_dock.visible==bag_open,"source dialogue guards the shared bag without altering its geometry")
 			var source:=SourceLine.new(); host.view.session=source
 			for group:String in oracle.groups:
 				for line:Dictionary in oracle.groups[group].lines:

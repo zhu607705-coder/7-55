@@ -7,6 +7,17 @@ const SLOT_EDGE:=Color("A1744E")
 const MASTER_SIZE:=80
 static var artwork:Dictionary={}
 var glyph:String="phone"
+var loose_object:=false:
+	set(value):
+		if loose_object==value: return
+		loose_object=value
+		if loose_object:
+			for state:String in ["normal","hover","pressed","hover_pressed","disabled"]:
+				add_theme_stylebox_override(state,StyleBoxEmpty.new())
+			add_theme_stylebox_override("focus",NativeUi.box(Color.TRANSPARENT,Color("F4EAD5"),2,4,Vector2.ZERO))
+		else: apply_slot_style(self)
+		queue_redraw()
+
 func _has_point(point:Vector2)->bool:
 	return Rect2(Vector2.ZERO,size).has_point(point)
 
@@ -47,6 +58,13 @@ static func apply_slot_style(button:Button,selected:bool=false)->void:
 func _draw()->void:
 	var edge:=36.0 if is_hovered() and not disabled else 34.0
 	var origin:=((size-Vector2.ONE*edge)/2).round()+Vector2(0,1 if is_pressed() else 0)
+	if loose_object:
+		edge=minf(size.x,size.y)-(0 if glyph=="bag" else 2)
+		origin=((size-Vector2.ONE*edge)/2).round()
+		# The phone sits against the bag, with its own full hit target.
+		if glyph=="phone": origin.x-=7
+		if is_pressed() and not toggle_mode: origin.y+=1
+		draw_texture_rect(artwork_texture(),Rect2(origin+Vector2(0,2),Vector2.ONE*edge),false,Color(0.18,0.14,0.12,.5))
 	draw_texture_rect(artwork_texture(),Rect2(origin,Vector2.ONE*edge),false,Color(1,1,1,.45 if disabled else 1.0))
 
 func artwork_texture()->ImageTexture:
@@ -133,12 +151,28 @@ static func paint_master(kind:String)->Image:
 			disk(image,Vector2(24,45),3,"F4CD77")
 			star(image,58,17);star(image,54,45);star(image,67,33)
 		"bag":
-			block(image,Rect2i(26,9,28,15),"70503B")
-			block(image,Rect2i(31,13,18,9),"44332D")
-			block(image,Rect2i(14,22,52,50),"44332D")
-			block(image,Rect2i(17,22,46,46),"A1744E")
-			block(image,Rect2i(19,24,42,14),"C79B62")
-			block(image,Rect2i(19,41,42,3),"70503B")
-			block(image,Rect2i(35,35,10,16),"D3A451")
-			block(image,Rect2i(38,38,4,9),"FFF0B2")
+			# Warm canvas and a broad zipped pocket distinguish this from 022's blue bag.
+			block(image,Rect2i(30,5,21,13),"44332D")
+			block(image,Rect2i(33,7,15,4),"C79B62")
+			image.fill_rect(Rect2i(35,11,11,4),Color.TRANSPARENT)
+			block(image,Rect2i(25,13,31,61),"44332D")
+			block(image,Rect2i(19,17,43,58),"44332D")
+			block(image,Rect2i(12,24,57,47),"44332D")
+			block(image,Rect2i(7,40,66,27),"44332D")
+			block(image,Rect2i(27,16,26,46),"A76A4C")
+			block(image,Rect2i(22,20,37,50),"A76A4C")
+			block(image,Rect2i(16,26,49,42),"A76A4C")
+			block(image,Rect2i(25,21,30,6),"D89C6A")
+			block(image,Rect2i(20,27,36,19),"D89C6A")
+			block(image,Rect2i(17,30,4,25),"C79B62")
+			block(image,Rect2i(58,27,7,38),"70503B")
+			block(image,Rect2i(25,25,28,2),"A1744E")
+			block(image,Rect2i(53,27,3,9),"70503B")
+			block(image,Rect2i(10,44,7,19),"70503B")
+			block(image,Rect2i(64,44,6,19),"A1744E")
+			block(image,Rect2i(22,45,35,23),"70503B")
+			block(image,Rect2i(25,49,29,16),"A1744E")
+			block(image,Rect2i(25,50,29,2),"D3A451")
+			block(image,Rect2i(48,51,4,6),"F4CD77")
+			block(image,Rect2i(27,66,26,4),"C79B62")
 	return image

@@ -122,8 +122,7 @@ func fixture(dimensions: Vector2i,reduced: bool=false) -> void:
 	check(shell.world_frame.is_visible_in_tree() and not shell.phone.is_visible_in_tree(),"earned fixture begins on the live Library world")
 	check(shell.world.library_layers.shelf_offset==0 and not shell.world.library_layers.blocks_movement(),"unacquired shelf starts idle at its source position")
 	check(shell.pending_library_reveal.is_empty(),"new earned fixture has no inherited reveal owner")
-	check(not shell.inventory_handle.is_visible_in_tree() and shell.inventory_dock.is_visible_in_tree(),"earned items are directly exposed without the retired bag toggle")
-	check(screen_rect(shell.world_view).encloses(screen_rect(shell.inventory_dock)),"inline item row stays within the actual world viewport")
+	check(shell.inventory_handle.is_visible_in_tree() and not shell.inventory_dock.is_visible_in_tree(),"ordinary explore opens on a closed bag")
 	reader_openings=0; action_start=actions.size()
 func world_screen(point: Vector2) -> Vector2:
 	var local: Vector2=(point-shell.world.camera)*shell.world.zoom+shell.world.size/2
@@ -140,6 +139,9 @@ func shelf_screen() -> Vector2:
 			if screen_rect(shell.world_view).has_point(point) and shell.world.object_picker.pick(source_point,shell.world.targets,true).get("id","")=="library_shelf_755": return point
 	return Vector2.INF
 func acquire_by_drag() -> bool:
+	var bag_point:Vector2=screen_rect(shell.inventory_handle).get_center()
+	motion(bag_point);mouse(bag_point,true);mouse(bag_point,false);await frames()
+	check(shell.inventory_dock.is_visible_in_tree() and screen_rect(shell.world_view).encloses(screen_rect(shell.inventory_dock)),"a real press opens the bag inside the world")
 	var item: Control=shell.inventory_buttons.get_node_or_null("WorldItem_callNumber755")
 	check(item!=null,"controller-earned call number exists in world inventory")
 	if item==null: return false

@@ -7,7 +7,7 @@ func run()->void:
   state.begin_checkpoint("c2-dorm-exit");shell._refresh();shell.mobile_world=true;shell._layout();await frames()
   var launcher:Button=shell.mobile_back
   check(launcher.text.is_empty(),"phone launcher is a silhouette, not a generic text rectangle")
-  check(launcher.tooltip_text.contains("手机") and launcher.tooltip_text.contains("P"),"existing action and shortcut remain discoverable")
+  check(launcher.tooltip_text=="打开手机","phone glyph exposes an action without a displayed key label")
   check(launcher.size==Vector2(44,44),"small 20x30 drawing retains exact 44px touch target")
   check(launcher.get_global_rect().end.is_equal_approx(shell.world_view.get_global_rect().end-Vector2(8,8)),"map phone icon uses the actual playfield's bottom-right corner")
   check(launcher.get_meta("tactile_variant","")=="ghost", "phone navigation uses the shared ghost material")

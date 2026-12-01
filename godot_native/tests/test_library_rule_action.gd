@@ -126,7 +126,9 @@ func assert_collapsed_rail(viewport: Vector2i) -> void:
 	if viewport.x<1100:
 		check(not shell.inventory_handle.is_visible_in_tree() and not shell.inventory_dock.is_visible_in_tree(),"compact phone surface has no inventory overlay")
 		shell._show_world_mobile(); await frames()
-		check(not shell.inventory_handle.is_visible_in_tree() and shell.inventory_dock.is_visible_in_tree(),"return to world retains directly exposed items without a bag toggle")
+		check(shell.inventory_handle.is_visible_in_tree() and not shell.inventory_dock.is_visible_in_tree(),"return to world keeps the bag closed")
+		await click_at(screen_rect(shell.inventory_handle).get_center())
+		check(shell.inventory_dock.is_visible_in_tree(),"tap opens the personal bag")
 		check(screen_rect(shell.world_view).encloses(screen_rect(shell.inventory_dock)),"inline items remain inside the world without changing its viewport")
 		shell.mobile_world=false; shell._layout(); await frames()
 	else:

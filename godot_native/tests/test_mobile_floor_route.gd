@@ -13,8 +13,9 @@ func route_fixture(dimensions: Vector2i,anchor: Vector2=Vector2.INF,bag: bool=fa
 	state.d.ui.libraryFinalsPhase="evidence_gathering";state.d.items.rightArrow=true
 	state.d.native.positions={"library_interior:":{"x":anchor.x,"y":anchor.y}} if anchor.is_finite() else {}
 	root.size=dimensions;shell.size=Vector2(dimensions)
-	shell.compact_inventory_open=bag;shell.mobile_world=true;shell.world.world_key=""
+	shell.compact_inventory_open=false;shell.mobile_world=true;shell.world.world_key=""
 	shell._refresh();await frames(6);shell.world.set_process(false)
+	if bag: await click(shell.inventory_handle)
 	# The old diagonal shelf envelope is now genuinely walkable floor. Build
 	# the dogleg around the current visible reading-area rail instead.
 	var rail:Rect2=shell.world.library_layers.objects.areas.south_rail_0
@@ -105,7 +106,7 @@ func run() -> void:
 	await route_fixture(Vector2i(390,844));await tap_ground(goal)
 	var at:=source_screen(Vector2(1060,630));touch(at,true);touch(at,false,true);await frames()
 	check(w._floor_route.is_empty(),"canceled new gesture cannot resume route")
-	await route_fixture(Vector2i(390,844));await tap_ground(goal)
+	await route_fixture(Vector2i(390,844),Vector2.INF,true);await tap_ground(goal)
 	var play_rect:Rect2=shell.world_view.get_global_rect()
 	await click(await reveal("rightArrow"))
 	check(shell.world_view.get_global_rect()==play_rect,"inline item selection never resizes the game")

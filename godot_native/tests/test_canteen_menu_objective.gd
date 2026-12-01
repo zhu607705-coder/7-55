@@ -27,13 +27,18 @@ func oracle_cases() -> void:
 		var value:=earned.duplicate(true);value[later].active=true
 		check(Goal.current(value).is_empty(),"later active chapter suppresses stale menu guidance")
 
-func open_tasks(method: String) -> void:
-	var button: Button=shell.world_tasks
-	check(button.is_visible_in_tree() and not button.disabled,"existing Tasks entry is visible and enabled")
+func activate(button: Button, method: String) -> void:
 	if method=="keyboard":button.grab_focus();await press(KEY_SPACE)
 	elif method=="touch":
 		var point: Vector2=button.get_global_rect().get_center();touch(point,true);touch(point,false);await frames()
 	else:await click(button)
+
+func open_tasks(method: String) -> void:
+	if shell.compact_inventory_open: await activate(shell.inventory_handle, method)
+	check(not shell.world_tasks.is_visible_in_tree(),"closed bag does not expose the journal")
+	await activate(shell.inventory_handle, method)
+	check(shell.world_tasks.is_visible_in_tree() and not shell.world_tasks.disabled,"opened bag exposes journal to "+method)
+	await activate(shell.world_tasks, method)
 
 func journal_round_trip(method: String) -> void:
 	var before:=JSON.stringify(state.d)

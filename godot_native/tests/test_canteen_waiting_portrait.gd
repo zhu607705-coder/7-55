@@ -23,7 +23,11 @@ func waiting_fixture(dimensions: Vector2i) -> void:
 	var rendered: Rect2 = root.get_final_transform()*shell.world_view.get_global_rect()
 	check(rendered.size.is_equal_approx(Vector2(shell.world_viewport.size)),"waiting viewport renders at the displayed resolution")
 	var controls:Dictionary=shell.world.mobile_control_metrics()
-	check(controls.scheme=="direct_world" and controls.mode.size.x>=44 and controls.mode.size.y>=44 and controls.gestureArea.size.x>=200 and controls.gestureArea.size.y>=100,"waiting exposes useful direct map area and a practical visible mode target")
+	check(controls.scheme=="direct_world" and not controls.mode.has_area() and controls.gestureArea.size.x>=200 and controls.gestureArea.size.y>=100,"the closed bag leaves the waiting map usable without a hidden mode target")
+	await click(shell.inventory_handle)
+	controls=shell.world.mobile_control_metrics()
+	check(shell.world_mode.is_visible_in_tree() and controls.mode.size.x>=44 and controls.mode.size.y>=44,"the opened bag exposes a practical mode target")
+	await click(shell.inventory_handle)
 	check(not state.d.canteenHunt.entryPaperEscaped and shell.world.targets.is_empty(),"waiting grants neither receipt nor device targets")
 	print("WAITING_MEASURE ",dimensions," world=",shell.world.size," scale=",shell.world_frame.scale," player=",shell.world.player)
 func hold_direction(direction: Vector2,distance: float,probe:=true) -> void:

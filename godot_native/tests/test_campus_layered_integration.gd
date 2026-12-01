@@ -63,7 +63,9 @@ func run() -> void:
 	state.toggle_mode()
 	check(JSON.stringify(state.d) == before and not main.world_mode.visible, "Chapter 2 rejects the mode command without changing progress")
 	check(not world.hud_mode_rect().has_area(), "the locked switch leaves no invisible hit area")
-	check(main.world_tasks.position.x + 52 == main.mobile_back.position.x, "locked switch leaves no gap between tasks and phone")
+	check(main.inventory_handle.visible and not main.world_tasks.visible,"a closed bag does not expose the journal or mode")
+	main._toggle_world_inventory();await frames()
+	check(main.world_tasks.visible and not main.world_mode.visible and main.world_bag_style.content_margin_left==54,"locked switch takes no unearned space in the bag")
 	state.d.items.headphone = true
 	state.d.items.waterDrop = true
 	main._show_world_journal()
@@ -114,7 +116,9 @@ func run() -> void:
 	opening.advance_current(state.d,opening_host)
 	opening_host.tick(0,true)
 	await frames()
-	check(world.scene_id == "campus_bootstrap" and state.mode_switch_unlocked() and main.world_mode.visible, "accepted 022 handoff opens the layered campus with the switch")
+	check(world.scene_id == "campus_bootstrap" and state.mode_switch_unlocked() and not main.world_mode.visible, "accepted 022 handoff retains the unlock without opening the bag")
+	main._toggle_world_inventory();await frames()
+	check(main.world_mode.visible,"opening the bag exposes the earned switch")
 	check(state.d.native.log.filter(func(row): return row.text == "022：深色模式也打开了。").size() == 1, "the unlock appears once as 022 dialogue")
 	var player_before_resize: Vector2 = world.player
 	for display: Array in [[Vector2i(1280,720),1.0],[Vector2i(1280,720),2.0],[Vector2i(1280,800),1.25],[Vector2i(844,390),3.0],[Vector2i(390,844),1.0]]:

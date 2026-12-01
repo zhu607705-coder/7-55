@@ -37,7 +37,8 @@ func run() -> void:
 		check(not director._paused_prefixes.has("canteen_chase_") and not director._paused_prefixes.has("native_chase_"),"Exit clears both activity pause keys")
 		check(not chase_effects(director) and not chase_pending(director),"Exit retires old effects and scheduled chase cues")
 		check(not is_instance_valid(old_music) or not old_music.playing,"Exit retires old paused music")
-		# Open Tasks through the visible exploration control, then use its Return.
+		# Return through the exploration bag and its journal, as the player does.
+		if not shell.world_tasks.is_visible_in_tree(): await click(shell.inventory_handle)
 		await click(shell.world_tasks)
 		await click(shell.find_child("JournalResume",true,false));await frames(4)
 		check(is_instance_valid(shell.active_game),"actual Tasks Return admits a fresh chase owner")
