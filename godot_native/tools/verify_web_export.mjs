@@ -1107,12 +1107,17 @@ async function libraryCase() {
       return s?.world?.scene_id === 'library_interior' && s.world.input.geometryAvailable && !s.world.subtitle &&
         Math.hypot(s.world.player.x, s.world.player.y) > 0 ? s : null;
     }, 'compact keyboard and mouse Library is ready');
-    const pointer = await evaluate("({ fine:matchMedia('(pointer:fine)').matches, touches:navigator.maxTouchPoints })");
-    // The map fades in over half a second after its content is mounted.
-    await interval(650);
-    active.screenshots.push(await screenshot(`${active.id}-library-mouse-1000x430`));
-    check(pointer.fine && pointer.touches === 0 && !narrow.world.touchControls.stick && !narrow.world.input.stick,
+    const pointer = await evaluate("({ fine:matchMedia('(pointer:fine)').matches, coarse:matchMedia('(any-pointer:coarse)').matches, touches:navigator.maxTouchPoints })");
+    // Headless Linux can report no primary CSS pointer. Prove that an actual
+    // mouse press operates the narrow map instead of inferring one from CSS.
+    await clickControl('WorldInventoryHandle', 'name');
+    const clicked = await poll(async () => { const s = await snapshot(); return controls(s).some(c => c.name === 'WorldTasks' && !c.disabled) ? s : null; }, 'ordinary mouse opens the bag in the narrow Library');
+    check(!active.touch && !pointer.coarse && pointer.touches === 0 &&
+      !narrow.world.touchControls.stick && !narrow.world.input.stick && !clicked.world.touchControls.stick && !clicked.world.input.stick,
       `${active.id}: a mouse-only 1000x430 Library has neither a visible stick nor a stick hit target`, { pointer, stick:narrow.world.input.stick });
+    await clickControl('WorldInventoryHandle', 'name');
+    await poll(async () => !controls(await snapshot()).some(c => c.name === 'WorldTasks'), 'the mouse closes the same Library bag');
+    active.screenshots.push(await screenshot(`${active.id}-library-mouse-1000x430`));
     await resizeForLibrary(active.width, active.height);
   }
   // Import commits the route before the Library-specific pack is mounted.
