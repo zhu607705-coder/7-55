@@ -24,6 +24,11 @@ func reset(dims: Vector2i=Vector2i(430,860)) -> void:
  s.qizhenLake.merge({"active":true,"phase":"tool_chain","zone":"channel","vehicle":"kayak","boardingTutorialCompleted":true,"rainSafetyCleared":true,"kayakEquipped":true,"leftPaddleEquipped":true,"rightPaddleEquipped":true},true)
  root.size=dims;shell=load("res://scenes/main.tscn").instantiate();root.add_child(shell);await frames();shell._show_world_mobile();shell._layout();await frames();shell.set_process(false);shell.world.set_process(false)
 func count() -> int:return shell.world.kayak.inputs.size()
+func open_bag_for_journal() -> void:
+ if not shell.world_tasks.is_visible_in_tree():
+  var handle: Vector2=shell.inventory_handle.get_global_rect().get_center()
+  await mouse(handle,true);await mouse(handle,false)
+ check(shell.world_tasks.is_visible_in_tree() and not shell.world_tasks.disabled,"journal is reachable before testing modal interruption")
 func center(side: String) -> Vector2:
  return screen(shell.world.kayak_paddle_rects()[side].get_center())
 func run() -> void:
@@ -52,6 +57,7 @@ func run() -> void:
  check(count()==0,"resize cancels held pointer without transfer")
  await mouse(center("left"),true);shell._show_phone_surface();await frames();await mouse(Vector2(100,100),false);shell._show_world_mobile();await frames()
  check(count()==0,"phone switch cancels held pointer")
+ await open_bag_for_journal()
  await mouse(center("left"),true);shell._show_world_journal();await frames();await mouse(center("left"),false)
  check(count()==0,"Tasks modal cannot finish an old paddle")
  shell._close_modal();await frames()

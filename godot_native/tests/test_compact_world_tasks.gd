@@ -61,10 +61,13 @@ func check_theme() -> void:
 			else:
 				check(slot.get_meta("tactile_variant")=="ghost" and plate.content_margin_left==0,"navigation uses shared ghost while keeping hit layout")
 func journal_round_trip(method: String) -> void:
-	var before:=JSON.stringify(state.d);var layout:=presentation();var count:=actions.size()
+	var before:=JSON.stringify(state.d);var count:=actions.size()
 	# Hold a real pending floor gesture while a different pointer opens Tasks.
 	var pending:=InputEventScreenTouch.new();pending.index=9;pending.position=world_screen(shell.world.mobile_control_metrics().gestureArea.get_center());pending.pressed=true;event(pending);await frames(2)
 	check(shell.world.direct_gestures.has_active(),"real floor press owns a gesture before Tasks opens")
+	# The real finger selects touch controls; compare the journal against that same input state.
+	var layout:=presentation()
+	check(layout.controls.has("stick"),"touch has revealed the stick before opening the journal")
 	if method=="keyboard":shell.world_tasks.grab_focus();await press(KEY_SPACE)
 	elif method=="touch":
 		var point:Vector2=shell.world_tasks.get_global_rect().get_center();touch(point,true);touch(point,false);await frames()

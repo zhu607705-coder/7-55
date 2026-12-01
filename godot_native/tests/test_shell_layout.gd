@@ -25,6 +25,8 @@ func _run() -> void:
 	main.size=Vector2(1440,900)
 	main._layout()
 	check(main.world_frame.visible and not main.phone.visible,"desktop dedicates the surface to the world")
+	main.inventory_handle.pressed.emit()
+	check(main.world_tasks.is_visible_in_tree(),"opened desktop bag shows a measurable journal control")
 	var desktop_toolbar:Vector2=main.world_tasks.get_global_rect().size
 	main.size=Vector2(3840,2160)
 	main._layout()

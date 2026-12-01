@@ -14,7 +14,9 @@ func run() -> void:
 		cases[id]="\n".join(lines)
 	for dimensions:Vector2i in [Vector2i(390,844),Vector2i(430,860),Vector2i(844,390)]:
 		root.size=dimensions;shell.size=Vector2(dimensions)
-		state.begin_checkpoint("c3-canteen-drinks");shell.mobile_world=true;shell.compact_inventory_open=true;shell._refresh();await frames(5)
+		state.begin_checkpoint("c3-canteen-drinks");shell.mobile_world=true;shell._refresh();await frames(5)
+		if not shell.world_mode.is_visible_in_tree():await click(shell.inventory_handle)
+		check(shell.world_mode.is_visible_in_tree(),"expanded bag exposes the mode target before measuring feedback")
 		shell.world.set_process(false)
 		var world:Control=shell.world
 		var largest:=0.0
