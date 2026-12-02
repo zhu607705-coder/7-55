@@ -1,8 +1,6 @@
 # 7:55
 
-## 紫金港三维校园
-
-[建模、步行与鹈鹕骑行源码（20261202）](samples/20261202/zju-campus-atlas-20261202/README.md)。可在本机重建地图，骑完 5.92 公里环线，或下车走近建筑和运动设施。
+**[校园 3D 模型（2026-12-02）](samples/campus-3d/20261202/README.md)**：浏览紫金港、骑自行车、看校园设施，或下载[独立的剧场 3D 版](samples/campus-3d/20261202/zju-small-theater/README.md)。原有游戏继续使用 2D 剧场。 只开发校园建筑、骑行与设施时，可[精简检出源码并在本机构建](samples/campus-3d/20261203/zju-campus-source/README.md)。
 
 ## 共创平台
 

@@ -1,0 +1,15 @@
+/LICENSE
+/NOTICE
+/tsconfig.json
+/samples/campus-3d/20261203/zju-campus-source/
+/samples/campus-3d/20261202/package.json
+/samples/campus-3d/20261202/package-lock.json
+/samples/campus-3d/20261202/.gitignore
+/samples/campus-3d/20261202/extreme-60/src/
+/samples/campus-3d/20261202/extreme-60/THIRD-PARTY.txt
+/samples/campus-3d/20261202/extreme-60/assets/campus-students/README.md
+/samples/campus-3d/20261202/extreme-60/assets/campus-students/CC0-1.0.txt
+/samples/campus-3d/20261202/zju-campus-atlas/
+!/samples/campus-3d/20261202/zju-campus-atlas/atlas.bundle.js
+!/samples/campus-3d/20261202/zju-campus-atlas/previews/
+!/samples/campus-3d/20261202/zju-campus-atlas/exports/

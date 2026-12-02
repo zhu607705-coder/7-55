@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+*.blend1
+*.pyc
+
+/zju-campus-atlas/maps/
+/zju-campus-atlas/studies/daylight/index.html
+/zju-campus-atlas/studies/daylight/study.bundle.js
+
+!/zju-campus-atlas/exports/*.zip

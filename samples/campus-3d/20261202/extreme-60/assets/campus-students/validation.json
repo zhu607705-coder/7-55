@@ -1,0 +1,48 @@
+{
+  "male": {
+    "armatures": 1,
+    "native_bones": 53,
+    "skinned_draw_parts": 14,
+    "imported_vertices": 19090,
+    "vertices_with_two_weights_above_2pct": 9553,
+    "left_knee_trouser_weight_blend_vertices": 63,
+    "right_knee_trouser_weight_blend_vertices": 71,
+    "texture_images": 7,
+    "glb_sha256": "03144e5814e08e0dc795c927ee5ea2033c465cd2cb8fe86d8eea5b13ec9a468d",
+    "glb_bytes": 2696664,
+    "gltf_triangles": 33954,
+    "khronos_validator": {
+      "version": "2.0.0-dev.3.10",
+      "errors": 0,
+      "warnings": 0
+    },
+    "game_entry": {
+      "sex": "male",
+      "phase": "shed",
+      "errors": []
+    }
+  },
+  "female": {
+    "armatures": 1,
+    "native_bones": 53,
+    "skinned_draw_parts": 10,
+    "imported_vertices": 21230,
+    "vertices_with_two_weights_above_2pct": 10249,
+    "left_knee_trouser_weight_blend_vertices": 63,
+    "right_knee_trouser_weight_blend_vertices": 71,
+    "texture_images": 7,
+    "glb_sha256": "a5640b13158930db285470b958003ee1b0ee8c4fb38480015393767fa87f65b1",
+    "glb_bytes": 3080308,
+    "gltf_triangles": 35060,
+    "khronos_validator": {
+      "version": "2.0.0-dev.3.10",
+      "errors": 0,
+      "warnings": 0
+    },
+    "game_entry": {
+      "sex": "female",
+      "phase": "shed",
+      "errors": []
+    }
+  }
+}

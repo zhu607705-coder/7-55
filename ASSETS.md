@@ -1,8 +1,13 @@
 # 7:55 Release Assets
 
-## 20261202 — 紫金港校园三维模型与骑行
+## 20261203 — 紫金港校园源码检出与街景验收
 
-[源码与素材出处](samples/20261202/zju-campus-atlas-20261202/README.md#模型与来源) · [设施定位与来源](samples/20261202/zju-campus-atlas-20261202/details/street-facilities.json) · [人物授权及来源](samples/20261202/extreme-60/assets/campus-students/README.md)。校方底图在本机按需取用；不附离线包、模型下载包或实录。
+[精简源码清单及用法](samples/campus-3d/20261203/zju-campus-source/README.md)复用 20261202 的模型和共享角色，新增[实骑取景与判定脚本](samples/campus-3d/20261202/zju-campus-atlas/eval/README.md)。本批次无预编译包、模型下载包或录像。
+
+## 20261202 — 紫金港校园与剧场 3D 样本
+
+- [校园图集、骑手与设施](samples/campus-3d/20261202/zju-campus-atlas/README.md)：独立 Three.js 样例、路网、两套学生 GLB 及整校/独立地表下载包；包含 OpenStreetMap 数据署名和第三方角色许可。
+- [紫金港剧场 3D 版](samples/campus-3d/20261202/zju-small-theater/README.md)：Blender 工程、七个站立机位、CC0 底模与设备来源。正式游戏仍保留 2D 剧场。
 
 ## 20261026 — North three-floor source objects
 
