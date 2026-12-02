@@ -3,6 +3,7 @@ extends Node
 signal import_finished(message: String)
 signal chapter_import_blocked(message: String)
 signal save_feedback(message: String)
+signal display_feedback(message: String)
 const TreePauseLease=preload("res://scripts/platform/tree_pause_lease.gd")
 const PauseOverlay=preload("res://scripts/ui/native_pause_overlay.gd")
 var IMPORT_PATH: String:
@@ -17,6 +18,7 @@ const MAX_SAVE_SYNC_REQUESTS := 30
 var shell: Control
 var state: Node
 var _browser: JavaScriptObject
+var _display_callback: JavaScriptObject
 var _file_callback: JavaScriptObject
 var _visibility_callback: JavaScriptObject
 var _touch_cancel_callback: JavaScriptObject
@@ -527,6 +529,16 @@ func import_text(text: String) -> Dictionary:
 	var result: Dictionary = state.import_save(IMPORT_PATH)
 	DirAccess.remove_absolute(IMPORT_PATH)
 	return result
+
+func toggle_fullscreen() -> void:
+	var display := JavaScriptBridge.get_interface("__GODOT_755_ORIENTATION__")
+	if display == null: return
+	if _display_callback == null:
+		_display_callback = JavaScriptBridge.create_callback(_on_display_feedback)
+	display.toggleFullscreen(_display_callback)
+
+func _on_display_feedback(args: Array) -> void:
+	if not args.is_empty(): display_feedback.emit(str(args[0]))
 
 func storage_note() -> String:
 	if not OS.is_userfs_persistent(): return "浏览器未提供持久存储；请导出存档以保留进度。"

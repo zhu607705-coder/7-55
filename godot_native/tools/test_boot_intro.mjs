@@ -20,7 +20,7 @@ function fixture({ reduced = false, legacyMedia = false, animated = true, shellM
   const layer = node('loading'), toggle = node('boot-motion-toggle');
   layer.hidden = false; layer.dataset.bootAnimation = String(animated);
   const nodes = new Map([['loading', layer], ['boot-motion-toggle', toggle]]);
-  if (shellMode) for (const id of ['canvas', 'loading-message', 'loading-detail', 'loading-progress', 'start-game', 'retry-game']) nodes.set(id, node(id));
+  if (shellMode) for (const id of ['canvas', 'loading-message', 'loading-detail', 'home-screen-tip', 'loading-progress', 'start-game', 'retry-game']) nodes.set(id, node(id));
   // Attempting to control verified progress, readiness buttons or the engine
   // fails immediately: this presenter only owns its motion toggle and data.
   const doc = { hidden: false, getElementById(id) { assert.ok(nodes.has(id), 'No transport/readiness control access'); return nodes.get(id); },

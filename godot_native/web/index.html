@@ -2,8 +2,13 @@
 <html lang="zh-CN" data-boot-state="loading">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#F4EAD5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="7:55">
+  <link rel="manifest" href="game-app.json">
+  <link rel="apple-touch-icon" href="game-icon-192.png">
   <meta name="seven55-runtime" content="godot-web">
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2016%2016%27%20shape-rendering%3D%27crispEdges%27%3E%3Crect%20width%3D%2716%27%20height%3D%2716%27%20fill%3D%27%23202B35%27%2F%3E%3Cpath%20d%3D%27M3%201H13V5H11V7H9V9H7V15H5V9H7V7H9V5H11V3H3Z%27%20fill%3D%27%23F4EAD5%27%2F%3E%3C%2Fsvg%3E">
   <title>7:55</title>
@@ -19,9 +24,10 @@
     /* Godot writes inline pixel sizes during resize. Keep that previous backing
        size out of mobile layout, so landscape width cannot widen the viewport
        again before the next portrait resize. Godot still owns the pixel buffer. */
-    #canvas { position: fixed; inset: 0; display: block; width: 100% !important; height: 100% !important; outline: none; touch-action: none; }
-    #loading { --boot-viewport-height: 100vh; position: fixed; inset: 0; z-index: 10; isolation: isolate; overflow: hidden; background: #D8C7A0; color: #1d1a1e; color-scheme: light; }
-    #loading[hidden] { display: none; }
+    #canvas { position: fixed; inset: 0; display: block; width: 100% !important; height: var(--game-window-height, 100%) !important; outline: none; touch-action: none; }
+    #loading { --boot-viewport-height: var(--game-window-height, 100vh); height: var(--game-window-height, 100%); position: fixed; inset: 0; z-index: 10; isolation: isolate; overflow: hidden; background: #D8C7A0; color: #1d1a1e; color-scheme: light; }
+    #loading[hidden], #loading #home-screen-tip[hidden] { display: none; }
+    #home-screen-tip { margin: 8px 0 0; grid-column: 1 / -1; color: #594737; font-size: 14px; line-height: 1.5; }
     #loading .boot-sheet { position: absolute; inset: 0; overflow: hidden; background: #F4EAD5; }
     #loading .boot-room { position: absolute; inset: 0; overflow: hidden; contain: paint; isolation: isolate; background: #243F5A; }
     #loading .boot-room-art { position: absolute; width: max(100vw, var(--boot-viewport-height)); height: max(100vw, var(--boot-viewport-height)); left: calc((100% - max(100vw, var(--boot-viewport-height))) * .08); top: calc((100% - max(100vw, var(--boot-viewport-height))) * .16); pointer-events: none; image-rendering: pixelated; }
@@ -61,7 +67,7 @@
     @keyframes boot-waking-light { 0%, 24% { transform: translate(0, 0); } 25%, 49% { transform: translate(-1px, -1px); } 50%, 74% { transform: translate(-2px, -2px); } 75%, 100% { transform: translate(-3px, -3px); } }
     @keyframes boot-floating-dust { 0%, 32% { transform: translate(0, 0); } 33%, 65% { transform: translate(1px, -1px); } 66%, 100% { transform: translate(1px, -2px); } }
     @keyframes boot-paper-settle { from { opacity: .6; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
-    @supports (height: 100dvh) { #loading { --boot-viewport-height: 100dvh; } }
+    @supports (height: 100dvh) { #loading { --boot-viewport-height: 100dvh; height: 100dvh; } }
     @media (max-width: 720px) {
       #loading .boot-heading { top: max(14px, env(safe-area-inset-top, 0px)); left: max(14px, env(safe-area-inset-left, 0px)); width: auto; max-width: calc(100% - 28px); padding: 10px 14px; }
       #loading .boot-transfer { left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); width: auto; }
@@ -165,6 +171,7 @@
               <button class="tactile-button" data-skin="paper-ink" data-variant="secondary" data-size="lg" id="retry-game" type="button" hidden>重新加载</button>
               <button class="tactile-button" data-skin="paper-ink" data-variant="ghost" data-size="lg" id="boot-motion-toggle" type="button" aria-pressed="false" hidden>暂停动效</button>
             </div>
+            <p id="home-screen-tip" hidden>想隐藏地址栏？可在系统浏览器中将游戏添加到主屏幕，再从图标打开。</p>
           </div>
           <div class="boot-footer">7:55 · 一场校园叙事解谜游戏</div>
         </div>
@@ -189,16 +196,20 @@
       const start = document.getElementById('start-game');
       const retry = document.getElementById('retry-game');
       const bootIntro = typeof window.install755BootIntro === 'function' ? window.install755BootIntro() : null;
+      const display = window.install755SceneOrientation?.();
+      const homeScreenTip = document.getElementById('home-screen-tip');
       let failed = false;
       let cancelManifestRead = null;
       function fail(error) {
         if (failed) return;
         failed = true;
+        display?.dispose();
         if (cancelManifestRead) cancelManifestRead();
         document.documentElement.dataset.bootState = 'error';
         if (bootIntro) bootIntro.update({ stage: 'error' });
         loading.hidden = false;
         start.hidden = true;
+        homeScreenTip.hidden = true;
         progress.hidden = true;
         retry.hidden = false;
         message.textContent = '加载遇到了一点问题。';
@@ -327,12 +338,16 @@
         detail.textContent = '';
         detail.hidden = true;
         progress.hidden = true;
+        const mode = display?.entryMode();
+        if (mode === 'fullscreen') start.textContent = '全屏进入';
+        homeScreenTip.hidden = mode !== 'home-screen';
         start.hidden = false;
         start.focus();
       }).catch(fail);
-      start.addEventListener('click', function () {
+      start.addEventListener('click', function (event) {
         if (failed || start.disabled) return;
         start.disabled = true;
+        display?.start(event);
         if (bootIntro) bootIntro.update({ stage: 'starting' });
         message.textContent = '正在进入游戏…';
         engine.start({ args: ['--main-pack', pack] }).then(function () {

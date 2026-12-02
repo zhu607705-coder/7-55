@@ -193,6 +193,7 @@ func _ready() -> void:
 		web_platform.import_finished.connect(_feedback)
 		web_platform.chapter_import_blocked.connect(_show_chapter_import_blocked)
 		web_platform.save_feedback.connect(_on_web_save_feedback)
+		web_platform.display_feedback.connect(_feedback)
 		web_platform.setup(self, State)
 		WebContent.blocking_changed.connect(_on_content_blocking)
 		WebContent.start_prefetch()
@@ -2327,7 +2328,10 @@ func _show_settings() -> void:
 		if modal_panel.get_meta("phone_prompt",false):NativeUi.apply_button(reset,PhoneNotice.WARNING_PAPER,PhoneNotice.accent_for("提示"),PhoneNotice.INK,0,2,16)
 		confirm.add_child(reset)
 	))
-	box.add_child(_button("全屏 / 窗口",func(): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)))
+	box.add_child(_button("全屏 / 窗口",func():
+		if OS.has_feature("web"): web_platform.toggle_fullscreen()
+		else: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	))
 	if State.developer_tools_available(): box.add_child(_button("DEV · 独立场景检查",_show_developer))
 	box.add_child(_button("保存画面截图",_capture_after_menu.call_deferred))
 	# Settings are choices, not eight simultaneous primary actions.

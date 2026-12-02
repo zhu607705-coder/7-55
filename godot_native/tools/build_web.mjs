@@ -37,6 +37,9 @@ const bootArtPlaceholder = '__755_BOOT_ART_MORNING_ROOM__';
 const stagePreviewDirectory = 'liangzhu-trailer';
 const stagePreviewFiles = ['index.html', 'poster.jpg', 'voiced.mp4', 'score.mp4'];
 const browserSources = [...stagePreviewFiles.map(file => `web/${stagePreviewDirectory}/${file}`), buttonMaterialSource, 'web/index.html', 'web/player-account.js', 'web/cloud-saves.js', 'web/content_loader.js', 'web/scene_orientation.js', 'web/boot_intro.js', 'web/boot_art/.gdignore', bootArtSource, ...bootTypographySources];
+const appManifest = 'web/game-app.json';
+const appIcons = ['game-icon-192.png', 'game-icon-512.png'];
+browserSources.push(appManifest, ...appIcons.map(file => 'web/boot_art/' + file));
 const campusLocationAtlasTool = 'tools/build_campus_location_atlas.mjs';
 deliveryTools.push(campusLocationAtlasTool);
 // Exports are hosting artifacts, not editor resources. Git ignores do not stop
@@ -280,6 +283,11 @@ if (!verifyOnly) {
   inlineBootPresentation();
   inlineButtonMaterial(project, output);
   copyBootPresentationAssets();
+  for (const file of appIcons) fs.copyFileSync(path.join(project, 'web/boot_art', file), path.join(output, file));
+  fs.copyFileSync(path.join(project, appManifest), path.join(output, 'game-app.json'));
+  // OSS serves assets from immutable release folders. Installed games must launch the live root.
+  const rootApp = { ...JSON.parse(fs.readFileSync(path.join(project, appManifest), 'utf8')), id: '/', start_url: '/', scope: '/' };
+  fs.writeFileSync(path.join(output, 'game-app-root.json'), JSON.stringify(rootApp, null, 2) + '\n');
   const stagePreviewOutput = path.join(output, stagePreviewDirectory);
   fs.mkdirSync(stagePreviewOutput, { recursive: true });
   for (const file of stagePreviewFiles) {
