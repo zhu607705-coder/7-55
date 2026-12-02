@@ -1,0 +1,13 @@
+{
+  "name": "755-campus-3d-samples",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:atlas": "node zju-campus-atlas/tools/build.mjs",
+    "check:facilities": "node zju-campus-atlas/tools/verify_street_facilities.mjs",
+    "check:commute": "node zju-campus-atlas/tools/verify_commute.mjs"
+  },
+  "dependencies": { "three": "0.185.1" },
+  "devDependencies": { "esbuild": "0.25.12", "playwright": "1.65.2" }
+}

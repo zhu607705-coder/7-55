@@ -1,5 +1,10 @@
 # 7:55 Release Assets
 
+## 20261202 — 紫金港校园与剧场 3D 样本
+
+- [校园图集、骑手与设施](samples/campus-3d/20261202/zju-campus-atlas/README.md)：独立 Three.js 样例、路网、两套学生 GLB 及整校/独立地表下载包；包含 OpenStreetMap 数据署名和第三方角色许可。
+- [紫金港剧场 3D 版](samples/campus-3d/20261202/zju-small-theater/README.md)：Blender 工程、七个站立机位、CC0 底模与设备来源。正式游戏仍保留 2D 剧场。
+
 ## 20261026 — North three-floor source objects
 
 - [Production object ownership and provenance](godot_native/docs/NORTH_PRODUCTION_OBJECTS_20261026.md): 319 fixed source cutouts across A1–A3; 53 existing generated objects enabled in ordinary A1. Original source artwork, coordinates and existing occlusion/collision contracts retained.
