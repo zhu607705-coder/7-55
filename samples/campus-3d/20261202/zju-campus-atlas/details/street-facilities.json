@@ -1,0 +1,27 @@
+{
+  "coordinateSystem": "Campus metres, east and south. Heading is measured from east towards south.",
+  "sources": {
+    "sports": "https://tyys.zju.edu.cn/redir.php?catalog_id=172636",
+    "climbing": "https://www.zju.edu.cn/2016/0622/c32859a93180/page.htm",
+    "parking": "https://zulg.zju.edu.cn/info/1021/3618.htm",
+    "shared": "https://www.zju.edu.cn/2021/1227/c32862a2455029/page.htm",
+    "gate": "https://cds.zju.edu.cn/a/kx-news/2229.html"
+  },
+  "routes": [
+    {"name":"field-training","points":[[20.698,-497.651],[14,-498.15],[2,-497.2],[-16,-496],[-35,-495],[-41,-489],[-66,-487],[-76.6,-487.65],[-75.2,-499.4],[-82,-499.4]]},
+    {"name":"gate-crossing","points":[[867.441,-340.049],[868.848,-334.362],[870.255,-328.675]]}
+  ],
+  "ropeFrame": [[-53.4,-503.4],[-42.1,-502.4],[-42.5,-498.2],[-53.8,-499.2]],
+  "sportsAprons": {
+    "climbingCourt": [[-104,-510.1],[-40.8,-504.7],[-39.7,-483.5],[-99.9,-481.1]],
+    "barCourt": [[-40.8,-504.7],[-34.6,-508.1],[22.2,-505],[23.5,-492.9],[15.4,-487.7],[-39.7,-483.5]]
+  },
+  "sites": [
+    {"id":"zjg-field-climb","type":"climb","name":"西田径场攀岩场","alias":"攀岩墙 户外拓展基地 速度岩壁","origin":[-98,-499.4],"heading":-96,"size":[20.5,9],"landing":[-75.2,-499.4],"source":"sports","note":"西田径场旁。按体艺部场馆照片重建浅色双速度线、深色折壁、洋红折边、雨棚与外露钢架。基地公布尺度为高12米、宽18米。岩壁落位参照校图与航片，岩点、折面进深和相邻攀网的位置为示意。"},
+    {"id":"zjg-field-bars","type":"bars","name":"田径场旁单杠区","alias":"单杠 引体向上 健身器械 蓝顶小房","origin":[-1.8,-497.1],"heading":-4,"size":[39,12],"landing":[14,-498.15],"source":"sports","note":"从蓝顶用房向西，校图可辨连续器械位。按现场标注设置高低单杠，两排之间为共用步道。杆高、组数与杆色按人体尺度示意。"},
+    {"id":"zjg-west-one-bikes","type":"parking","name":"西一教学楼北侧自行车停放区","alias":"私人自行车 普通单车 车架 停车点","overviewFrom":[-0.38,1.65,-0.95],"origin":[213,-138.4],"heading":1.2,"size":[17,3.5],"landing":[201,-131.82],"source":"parking","note":"浙大后勤记载西一教学楼北侧设有非机动车停放点。沿路布置车架、错位停放的私人自行车与树池，车辆和标牌为街景示意。","racks":[{"type":"private","at":-6.75,"spaces":12,"empty":[2,7,10]}],"trees":[[-11,-0.1,2.25,"broadleaf"],[11.4,-0.1,2.15,"ginkgo"]],"directions":[["西一教学楼","823"],["启真湖","1317"]]},
+    {"id":"zjg-dining-shared-bikes","type":"parking","name":"东区食堂共享单车停放区","alias":"食堂 共享自行车 还车区 停车区","overviewFrom":[-0.45,1.05,-0.84],"origin":[214,-760],"heading":-8.7,"size":[16,3.6],"landing":[200,-751.89],"source":"shared","note":"食堂北侧路边设置共享单车还车区，配有停车框与定位道钉。校方报道确认校园采用道钉引导停放。车位位置、车辆与数量为场景布置。","racks":[{"type":"shared","at":-6.2,"spaces":13,"empty":[0,5,9]}],"trees":[[-10.8,-0.4,2.3,"broadleaf"],[10.4,-0.5,2.15,"sweetgum"]],"directions":[["东区食堂","711"],["东田径场","955"]]},
+    {"id":"zjg-library-bikes","type":"parking","name":"主图书馆路边单车停放区","alias":"公共自行车 自行车架 共享单车 停车区 停车点","overviewFrom":[-0.58,1.68,0.98],"origin":[-242,-95.2],"heading":183,"size":[18,3.3],"landing":[-227.4,-100.56],"source":"shared","note":"主图书馆临路分设私人自行车架和共享车停车框。按校园停车管理方式布置，具体划线、树种及车辆数量为示意。","racks":[{"type":"private","at":-7.4,"spaces":6,"empty":[2]},{"type":"shared","at":0.8,"spaces":7,"empty":[1,5]}],"trees":[[-12,-0.4,2.25,"ginkgo"],[12.2,-0.4,2.35,"broadleaf"]],"directions":[["主图书馆","1222"],["西田径场","956"]]},
+    {"id":"zjg-east-gate-crossing","type":"crossing","name":"东二门交通引导街景","alias":"交警 红绿灯 过街信号灯 交通指挥 路口 路牌","origin":[868.848,-334.362],"heading":1.85,"size":[19,25],"landing":[879.515,-339.655],"source":"gate","note":"东二门通申花路。沿校内侧进出车道设置行人过街、双向车灯与步行指示。交警、灯杆位置和信号配时用于街景演示。","directions":[["东二门","961"],["基础图书馆","830"]]}
+  ]
+}
