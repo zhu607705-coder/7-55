@@ -1,6 +1,6 @@
 # 7:55
 
-**[校园 3D 模型（2026-12-02）](samples/campus-3d/20261202/README.md)**：浏览紫金港、骑自行车、看校园设施，或下载[独立的剧场 3D 版](samples/campus-3d/20261202/zju-small-theater/README.md)。原有游戏继续使用 2D 剧场。
+**[校园 3D 模型（2026-12-02）](samples/campus-3d/20261202/README.md)**：浏览紫金港、骑自行车、看校园设施，或下载[独立的剧场 3D 版](samples/campus-3d/20261202/zju-small-theater/README.md)。原有游戏继续使用 2D 剧场。 只开发校园建筑、骑行与设施时，可[精简检出源码并在本机构建](samples/campus-3d/20261203/zju-campus-source/README.md)。
 
 ## 共创平台
 

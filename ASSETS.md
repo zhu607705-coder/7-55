@@ -1,5 +1,9 @@
 # 7:55 Release Assets
 
+## 20261203 — 紫金港校园源码检出与街景验收
+
+[精简源码清单及用法](samples/campus-3d/20261203/zju-campus-source/README.md)复用 20261202 的模型和共享角色，新增[实骑取景与判定脚本](samples/campus-3d/20261202/zju-campus-atlas/eval/README.md)。本批次无预编译包、模型下载包或录像。
+
 ## 20261202 — 紫金港校园与剧场 3D 样本
 
 - [校园图集、骑手与设施](samples/campus-3d/20261202/zju-campus-atlas/README.md)：独立 Three.js 样例、路网、两套学生 GLB 及整校/独立地表下载包；包含 OpenStreetMap 数据署名和第三方角色许可。
