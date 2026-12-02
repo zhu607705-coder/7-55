@@ -13,8 +13,11 @@ const origin = 'https://755.zjuxlab.com';
 async function fixture(t, family = 'chapter2') {
   const directory = await mkdtemp(join(tmpdir(), '755-oss-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
+  const app = JSON.parse(await readFile(new URL('../web/game-app.json', import.meta.url), 'utf8'));
   const files = {
-    'index.html': Buffer.from('<!doctype html><html><head><title>7:55</title></head><body><script src="index.js"></script></body></html>'),
+    'game-app.json': Buffer.from(JSON.stringify(app)),
+    'game-app-root.json': Buffer.from(JSON.stringify({ ...app, id: '/', start_url: '/', scope: '/' })),
+    'index.html': Buffer.from('<!doctype html><html><head><link rel="manifest" href="game-app.json"><title>7:55</title></head><body><script src="index.js"></script></body></html>'),
     'index.js': Buffer.from('console.log(755)'),
     'index.wasm': Buffer.from('web assembly'),
     'index.pck': Buffer.from('main pack'),
@@ -78,11 +81,17 @@ test('serves gzip with the original MIME type and promotes only after assets mat
   assert.equal(oss.objects.get('index.html').headers['Cache-Control'], 'no-store');
   const publicEntry = home.toString();
   const versionEntry = oss.objects.get(result.prefix + 'index.html').bytes.toString();
-  assert.equal(publicEntry, versionEntry.replace('<head>', `<head>\n  <base href="/${result.prefix}">`));
+  assert.equal(publicEntry, versionEntry.replace('href="game-app.json"','href="game-app-root.json"').replace('<head>', `<head>\n  <base href="/${result.prefix}">`));
   assert.doesNotMatch(publicEntry, /location\.replace|http-equiv=["']refresh/);
   const pageUrl = new URL('/?playtest=1#start', origin);
   const base = new URL(publicEntry.match(/<base href="([^"]+)">/)[1], pageUrl);
   assert.equal(new URL('index.js', base).href, origin + '/' + result.prefix + 'index.js');
+  const manifestUrl = new URL(publicEntry.match(/<link rel="manifest" href="([^"]+)">/)[1], base);
+  const installed = JSON.parse(oss.objects.get(manifestUrl.pathname.slice(1)).bytes);
+  for (const key of ['id', 'scope', 'start_url']) assert.equal(new URL(installed[key], manifestUrl).href, origin + '/');
+  assert.equal(new URL(installed.icons[0].src, manifestUrl).pathname, '/' + result.prefix + 'game-icon-192.png');
+  const pages = JSON.parse(oss.objects.get(result.prefix + 'game-app.json').bytes);
+  assert.equal(new URL(pages.start_url, origin + '/7-55/game-app.json').pathname, '/7-55/');
   assert((await publish(oss, release, origin, commit + '-7-2', 7, oss.read)).skipped);
   await assert.rejects(publish(oss, release, origin, commit + '-9-1', 9, async () => Buffer.from('bad')),
     /Public OSS bytes differ/);

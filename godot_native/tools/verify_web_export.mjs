@@ -555,8 +555,15 @@ async function startStory(reload = false) {
     check(deferred.length === 0, `${active.id}: initial engine/first-chapter stage never requests deferred packs`, deferred);
     active.streaming.boots.push({ at: start, reload, bootReadyMs, document: navigation.document, deferredRequestsBeforeStart: deferred.length, initialRequests: active.requests.filter(request => request.at >= start).map(request => ({ url: request.url, at: request.at })) });
   }
+  if (['library','library-input'].includes(scenarios)) {
+    active.entryFullscreen = await evaluate("document.getElementById('start-game').textContent === '全屏进入'");
+  }
   const startRect = await evaluate("(()=>{const r=document.getElementById('start-game').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()"); await clickPoint(startRect);
   await poll(() => evaluate("document.documentElement.dataset.bootState === 'running'"), 'Godot engine running', 60000);
+  if (['library','library-input'].includes(scenarios)) {
+    const full = await evaluate("(document.fullscreenElement || document.webkitFullscreenElement) === document.documentElement");
+    check(!full || active.entryFullscreen, active.id + ': entering a normal browser window never forces fullscreen', {requested:active.entryFullscreen, granted:full});
+  }
   await interval(500); await evaluate("(document.getElementById('canvas')||document.querySelector('canvas')).focus()");
   // One real Enter activates the focused entry button. Repeating it while Main
   // loads could accidentally press the next story action on a slower machine.
@@ -1072,6 +1079,7 @@ function libraryHandoffReady(value) {
 }
 async function libraryCase() {
   if (!fixtureDir) throw new Error('Library continuity requires controller-earned portable boundaries');
+  const rootFullscreen = () => evaluate("(document.fullscreenElement || document.webkitFullscreenElement) === document.documentElement");
   await importSave(path.join(fixtureDir, 'before_library_rule_read.json'));
   let value = await snapshot();
   const originalItems = JSON.stringify(state(value).items);
@@ -1141,8 +1149,10 @@ async function libraryCase() {
     `${active.id}: opening the Library bag changes neither its map nor the rule acknowledgement`,
     { before: libraryGeometry(beforeBag), after: libraryGeometry(openBag), sameInventory: JSON.stringify(state(openBag).items) === originalItems, ruleRead: state(openBag).ui.libraryFinalsPuzzle.archivedRuleRead });
   active.screenshots.push(await screenshot(`${active.id}-library-carry`));
+  const libraryFullscreen = await rootFullscreen();
   await clickControl('WorldPhoneButton', 'name');
   await poll(async () => { const s = await snapshot(); return state(s)?.native.page === 'phone_home' && !s.world?.visible ? s : null; }, 'ordinary phone return before saving unread rule');
+  check(await rootFullscreen() === libraryFullscreen, active.id + ': map-to-phone handoff retains the browser display mode', {libraryFullscreen});
   if (active.touch) {
     await poll(async () => evaluate('window.__GODOT_755_ORIENTATION__?.snapshot()?.portraitRequired===true'), 'returning to the phone requests portrait');
     check(await evaluate("!document.getElementById('scene-orientation')"), `${active.id}: the phone returns without a switching prompt`);

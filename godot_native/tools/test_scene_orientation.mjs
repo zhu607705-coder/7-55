@@ -2,61 +2,90 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const source = fs.readFileSync(new URL('../web/scene_orientation.js',import.meta.url),'utf8');
-let checks = 0;
-function check(value, label) { assert.ok(value,label); checks++; }
+const source = fs.readFileSync(new URL('../web/scene_orientation.js', import.meta.url), 'utf8');
 const settle = () => new Promise(setImmediate);
-function fixture({coarse=true,active=true}={}) {
-  const calls={request:0,exit:0,lock:0,unlock:0};
-  const doc={documentElement:{},fullscreenElement:null};
-  doc.documentElement.requestFullscreen=async()=>{calls.request++;doc.fullscreenElement=doc.documentElement;};
-  doc.exitFullscreen=async()=>{calls.exit++;doc.fullscreenElement=null;};
-  const orientation={lock:async value=>{calls.lock++;check(value==='landscape','Only maps request a landscape system lock');},
-    unlock:()=>{calls.unlock++;}};
-  const window={document:doc,navigator:{userActivation:{isActive:active}},screen:{orientation},matchMedia:()=>({matches:coarse})};
-  vm.runInNewContext(source,{window});
-  return {doc,calls,orientation,window,api:window.install755SceneOrientation()};
+function fixture({coarse = true, prefix = false, standalone = false, supported = true} = {}) {
+  const calls = {enter: 0, exit: 0, lock: 0, unlock: 0}, events = new Map(), sizes = new Map();
+  const doc = { documentElement: {style: {setProperty: (k,v) => sizes.set(k,v)}},
+    addEventListener: (name, fn) => events.set(name,fn), removeEventListener: name => events.delete(name) };
+  const prop = prefix ? 'webkitFullscreenElement' : 'fullscreenElement', change = prefix ? 'webkitfullscreenchange' : 'fullscreenchange';
+  const screen = {orientation: {lock: async mode => { assert.equal(mode, 'landscape'); calls.lock++; }, unlock: () => calls.unlock++ }};
+  const win = {document:doc, screen, navigator:{standalone, maxTouchPoints:coarse?5:0}, innerHeight:844,
+    addEventListener:(name,fn)=>events.set(name,fn),removeEventListener:name=>events.delete(name),
+    matchMedia:q=>({matches:q.includes('coarse')?coarse:q.includes('fine')?!coarse:false})};
+  const set = el => { doc[prop]=el; events.get(change)?.(); };
+  if (supported) {
+    if (prefix) {
+      doc.documentElement.webkitRequestFullscreen = () => { calls.enter++; queueMicrotask(()=>set(doc.documentElement)); };
+      doc.webkitExitFullscreen = () => { calls.exit++; set(null); };
+    } else {
+      doc.documentElement.requestFullscreen = async opt => { assert.equal(opt.navigationUI, 'hide'); calls.enter++; set(doc.documentElement); };
+      doc.exitFullscreen = async () => { calls.exit++; set(null); };
+    }
+  }
+  vm.runInNewContext(source,{window:win});
+  return {calls,doc,win,screen,set,sizes,events,api:win.install755SceneOrientation()};
 }
-
-let f=fixture();
-f.api.update({portraitRequired:true});
-check(f.api.snapshot().portraitRequired&&!f.api.snapshot().visible&&f.calls.request===0,'Phone pages have no prompt or fullscreen request');
-f.api.update({landscapePreferred:true});
-await settle();
-check(f.calls.request===1&&f.calls.lock===1&&!f.api.snapshot().visible,'An already activated map requests fullscreen without a prompt');
-f.api.update({landscapePreferred:true});
-check(f.calls.request===1,'A repeated snapshot does not request fullscreen again');
-f.api.update({portraitRequired:true});
-check(f.calls.exit===1&&f.calls.unlock===1,'Phone return releases the fullscreen and orientation owned by the scene');
-
-for (const options of [{coarse:false},{active:false}]) {
-  f=fixture(options); f.api.update({landscapePreferred:true});
-  check(f.calls.request===0&&!f.api.snapshot().visible,'No prompt or forced fullscreen without touch activation');
+for (const prefix of [false,true]) {
+  const f=fixture({prefix});
+  assert.equal(f.api.entryMode(),'fullscreen');
+  f.api.update({portraitRequired:true}); assert.equal(f.calls.enter,0,'No fullscreen until Start');
+  f.api.start({pointerType:'touch'}); await settle();
+  assert.equal(f.calls.enter,1); assert(f.api.snapshot().ownedFullscreen);
+  f.api.update({landscapePreferred:true}); await settle();
+  assert.equal(f.calls.lock,1);
+  f.api.update({portraitRequired:true});
+  assert(f.api.snapshot().portraitRequired && f.api.snapshot().ownedFullscreen);
+  assert.equal(f.calls.unlock,1); assert.equal(f.calls.exit,0,'Returning to the phone only unlocks landscape');
+  f.set(null); f.api.update({landscapePreferred:true}); f.api.start({pointerType:'touch'});
+  assert.equal(f.calls.enter,1,'No re-entry after the browser or player exits');
+  await f.api.toggleFullscreen(assert.fail); await settle();
+  assert.equal(f.calls.enter,2,'Explicit re-entry is allowed');
+  await f.api.toggleFullscreen(assert.fail); assert.equal(f.calls.exit,1);
+  f.win.innerHeight=596; f.events.get('resize')(); assert.equal(f.sizes.get('--game-window-height'),'596px');
+  f.api.dispose(); assert.equal(f.events.size,0);
 }
-
-f=fixture();
-f.doc.documentElement.requestFullscreen=async()=>{throw Error('Unavailable');};
-f.api.update({landscapePreferred:true});
-await settle();
-check(!f.api.snapshot().visible&&!f.api.snapshot().busy&&f.calls.lock===0,'Rejected fullscreen leaves the scene usable');
-
-f=fixture();
-let finish;
-f.doc.documentElement.requestFullscreen=()=>new Promise(resolve=>{finish=()=>{f.doc.fullscreenElement=f.doc.documentElement;resolve();};});
-f.api.update({landscapePreferred:true});
-f.api.update({portraitRequired:true});
-finish();
-await settle();
-check(!f.doc.fullscreenElement&&f.calls.lock===0,'A late fullscreen result is released on the phone page');
-
-f=fixture();
-let finishLock;
-f.orientation.lock=()=>new Promise(resolve=>{finishLock=resolve;});
-f.api.update({landscapePreferred:true});
-await settle();
-f.api.dispose();
-finishLock();
-await settle();
-check(f.calls.unlock===1&&f.calls.exit===1,'A late orientation lock is released when the scene exits');
-check(f.window.install755SceneOrientation()!==f.api,'An exited host can be replaced cleanly');
-console.log(JSON.stringify({success:true,checks,scope:'Browser fullscreen lifecycle only. Actual canvas rotation and touch input run in browser acceptance.'}));
+{
+  const f=fixture({coarse:false});
+  assert.equal(f.api.entryMode(),'window'); f.api.start({pointerType:'mouse'}); f.api.update({landscapePreferred:true});
+  assert.equal(f.calls.enter,0); await f.api.toggleFullscreen(assert.fail); assert.equal(f.calls.enter,1);
+  assert.equal(f.calls.lock,0,'Never lock a keyboard-and-mouse desktop sideways');
+}
+for (const mode of ['missing','disabled','rejected']) {
+  const f=fixture({supported:mode!=='missing'});
+  if (mode==='disabled') f.doc.fullscreenEnabled=false;
+  if (mode==='rejected') f.doc.documentElement.requestFullscreen=()=>Promise.reject(Error('NotAllowed'));
+  assert.equal(f.api.entryMode(),mode==='rejected'?'fullscreen':'home-screen');
+  f.api.start({pointerType:'touch'}); await settle();
+  assert(!f.api.snapshot().ownedFullscreen); assert(!f.api.snapshot().busy);
+  let notice; await f.api.toggleFullscreen(text=>{notice=text;});
+  assert.match(notice,/主屏幕/);
+  f.api.update({landscapePreferred:true}); assert.equal(f.calls.lock,0);
+}
+{
+  const f=fixture({standalone:true});
+  assert.equal(f.api.entryMode(),'window'); f.api.start({pointerType:'touch'});
+  f.api.update({landscapePreferred:true}); await settle(); f.api.update({portraitRequired:true});
+  assert.deepEqual(f.calls,{enter:0,exit:0,lock:1,unlock:1});
+}
+{
+  const f=fixture(); let complete;
+  f.doc.documentElement.requestFullscreen=()=>new Promise(resolve=>{complete=()=>{f.set(f.doc.documentElement);resolve();};});
+  f.api.start({pointerType:'touch'}); f.api.dispose(); complete(); await settle();
+  assert.equal(f.calls.exit,1,'Release a request that resolved after disposal');
+  assert.notEqual(f.win.install755SceneOrientation(),f.api);
+}
+{
+  const f=fixture(); let complete;
+  f.screen.orientation.lock=()=>new Promise(resolve=>{complete=resolve;});
+  f.api.start({pointerType:'touch'}); await settle(); f.api.update({landscapePreferred:true});
+  f.api.update({portraitRequired:true}); complete(); await settle();
+  assert.equal(f.calls.unlock,1); assert(f.api.snapshot().ownedFullscreen);
+}
+{
+  const f=fixture({prefix:true});
+  f.doc.documentElement.webkitRequestFullscreen=()=>queueMicrotask(()=>f.events.get('webkitfullscreenerror')());
+  let notice; await f.api.toggleFullscreen(text=>{notice=text;}); await settle();
+  assert.match(notice,/主屏幕/); assert(!f.api.snapshot().ownedFullscreen);
+}
+console.log('Web player fullscreen lifecycle: PASS');

@@ -120,7 +120,8 @@ export async function publish(client, release, origin, version, runNumber, readP
   const html = await readFile(resolve(release.directory, 'index.html'), 'utf8');
   const head = /<head(?:\s[^>]*)?>/i;
   assert(head.test(html) && !/<base\b/i.test(html), 'Invalid public HTML entry for OSS');
-  const entry = Buffer.from(html.replace(head, (tag) => `${tag}\n  <base href="/${prefix}">`));
+  const rootHtml = html.replace('<link rel="manifest" href="game-app.json">', '<link rel="manifest" href="game-app-root.json">');
+  const entry = Buffer.from(rootHtml.replace(head, (tag) => `${tag}\n  <base href="/${prefix}">`));
 
   const paths = [...release.files.keys(), 'build-manifest.json'];
   const uploadConcurrency = 4;
