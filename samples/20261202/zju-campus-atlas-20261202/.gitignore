@@ -1,0 +1,10 @@
+/atlas.bundle.js
+/studies/daylight/study.bundle.js
+/studies/daylight/index.html
+/eval/results/
+/exports/
+/previews/
+/maps/*.webp
+/.map-cache/
+/.venv/
+__pycache__/

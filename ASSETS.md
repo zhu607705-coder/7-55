@@ -1,5 +1,9 @@
 # 7:55 Release Assets
 
+## 20261202 — 紫金港校园三维模型与骑行
+
+[源码与素材出处](samples/20261202/zju-campus-atlas-20261202/README.md#模型与来源) · [设施定位与来源](samples/20261202/zju-campus-atlas-20261202/details/street-facilities.json) · [人物授权及来源](samples/20261202/extreme-60/assets/campus-students/README.md)。校方底图在本机按需取用；不附离线包、模型下载包或实录。
+
 ## 20261026 — North three-floor source objects
 
 - [Production object ownership and provenance](godot_native/docs/NORTH_PRODUCTION_OBJECTS_20261026.md): 319 fixed source cutouts across A1–A3; 53 existing generated objects enabled in ordinary A1. Original source artwork, coordinates and existing occlusion/collision contracts retained.

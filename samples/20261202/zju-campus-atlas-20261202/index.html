@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN" class="map-only">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light" />
+    <title>浙江大学 · 紫金港校园</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath fill='none' stroke='%23a84028' stroke-width='2' d='M2 11 15 4l13 7-13 7zM2 16l13 7 13-7M2 21l13 7 13-7'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="style.css?v=cf5a42efe80adf47bd4976056dd39d35f6d6711192f8781b01dc25d434d3e206" />
+  </head>
+  <body>
+    <header data-atlas-tools>
+      <div class="wordmark">
+        <svg viewBox="0 0 30 30" aria-hidden="true">
+          <path d="M2 11 15 4l13 7-13 7zM2 16l13 7 13-7M2 21l13 7 13-7" /></svg
+        >校园空间图集
+      </div>
+      <span class="mast">浙江大学</span>
+      <button type="button" id="inkStyle" aria-pressed="false" title="在同一机位比较两种画风">漫画试色</button>
+      <button id="mobileExport" title="导出本区场景 GLB">导出场景</button
+      ><a href="https://map.zju.edu.cn/index" target="_blank" rel="noopener"
+        >浙大官方地图 ↗</a
+      >
+    </header>
+    <main>
+      <aside data-atlas-tools>
+        <label class="eyebrow" for="campus">校区与地点</label
+        ><select id="campus"></select>
+        <div class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10" cy="10" r="6" />
+            <path d="m15 15 5 5" /></svg
+          ><input
+            id="search"
+            type="search"
+            placeholder="搜索紫金港建筑或地点"
+            aria-label="搜索紫金港建筑或地点"
+            autocomplete="off"
+          />
+          <div id="results" hidden></div>
+        </div>
+        <div class="sidebody">
+          <div id="meta"></div>
+          <h2>地点索引</h2>
+          <div id="places"></div>
+        </div>
+        <div class="asidefoot">
+          <button id="export">↓ &nbsp; 导出本区场景 GLB</button
+          ><span id="exportState" role="status"></span>
+        </div>
+      </aside>
+      <section id="stage" aria-label="校园模型浏览">
+        <div id="model"></div>
+        <div id="paper" hidden>
+          <svg
+            id="plate"
+            preserveAspectRatio="xMidYMid meet"
+            width="100%"
+            height="100%"
+            aria-label="官方底图"
+          >
+            <image id="officialImage" x="0" y="0" />
+            <g id="officialMark"></g>
+          </svg>
+        </div>
+        <div data-atlas-tools class="atlas-overlays">
+        <div class="stagehead">
+          <div>
+            <span class="eyebrow" id="stageKicker"></span>
+            <h1 id="title"></h1>
+          </div>
+          <div class="switch" aria-label="显示模式">
+            <button id="mode3d" aria-pressed="true">三维模型</button
+            ><button id="modeGround" aria-pressed="false">独立地表</button
+            ><button id="modeMap" aria-pressed="false">官方底图</button>
+          </div>
+        </div>
+        <div id="labels" aria-hidden="true"></div>
+        <select id="studentChoice" aria-label="街景主角" hidden><option value="male">男生主角</option><option value="female">女生主角</option></select>
+        <button type="button" id="rideToggle" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="16" r="4"/><circle cx="19" cy="16" r="4"/><path d="M5 16l5-8 4 8H5m5-8h6m3 8-4-12h-3M8 8h4"/></svg>
+          <span>鹈鹕骑行</span>
+        </button>
+        <div id="rideControls" hidden aria-label="骑行转向控制">
+          <button type="button" id="rideLeft" aria-label="向左转">←</button>
+          <button type="button" id="rideRight" aria-label="向右转">→</button>
+        </div>
+        <button type="button" id="walkToggle" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14" cy="4" r="2"/><path d="m7 13 3-5 4 1 2 4 4 1M12 10l-2 6-4 5m5-7 4 3 1 5"/></svg>
+          <span>步行街景</span>
+        </button>
+        <div id="walkBar" hidden><span id="walkStatus" role="status"></span><button id="walkStop" hidden>停下</button><button id="buildingStation" type="button" hidden>走近立面</button><button id="trainingNext" type="button" hidden>去单杠区</button><button id="walkView" type="button" hidden>俯看路线</button><button id="followStudent" type="button" aria-pressed="false" hidden>跟随主角</button></div>
+        <div class="tools">
+          <button id="zoomIn" aria-label="放大">＋</button
+          ><button id="zoomOut" aria-label="缩小">−</button
+          ><button id="reset" aria-label="校区全景" title="校区全景">⛶</button>
+        </div>
+        <div id="detail" hidden aria-live="polite">
+          <button id="close" aria-label="关闭地点详情">×</button
+          ><span id="detailKind" class="eyebrow"></span
+          ><strong id="detailName"></strong><small id="evidence"></small>
+          <button type="button" id="exportBuilding" hidden>导出这栋建筑 GLB</button>
+          <button type="button" id="exportTeaching" hidden>导出西教学组团 GLB</button>
+        </div>
+        <footer>
+          <small id="credit"
+            ><a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener"
+              >© OpenStreetMap</a
+            >
+            ·
+            <a href="https://openfreemap.org" target="_blank" rel="noopener"
+              >OpenFreeMap</a
+            ></small
+          ><span id="legend"></span
+          ><span id="hint">拖动旋转 · 滚轮缩放 · 右键平移</span>
+        </footer>
+        </div>
+        <p id="mapDirections" hidden>拖动地图旋转，双指缩放。点建筑看近景，再点进入街景；点路面步行，点红色自行车上车。骑行时按住空格前进，左右键转向；触屏自动前进，横拖骑手转向。轻点车身下车。双指轻点或 Esc 返回。键盘也可用 B 上下车、Enter 步行、I 查看地图来源。</p>
+        <div id="failure" hidden role="status"></div>
+      </section>
+    </main>
+    <script defer src="atlas.bundle.js?v=dc5241fc0bfe7e113fa3f4357e08f026b4545828652557324a04f45a4b35615f"></script>
+  </body>
+</html>
