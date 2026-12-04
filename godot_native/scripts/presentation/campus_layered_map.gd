@@ -36,6 +36,9 @@ func configure() -> bool:
 	for row: Dictionary in value.get("layers", []):
 		if float(row.get("scale", 0)) <= 0:
 			errors.append("Invalid uniform scale: " + str(row.id))
+		if row.id == "grass":
+			_load_grass_tiles(row.tiles, pending)
+			continue
 		for tile: Dictionary in row.get("tiles", []):
 			var path := str(tile.path)
 			if not ResourceLoader.exists(path):
@@ -124,6 +127,30 @@ func configure() -> bool:
 	for texture: Texture2D in textures.values(): max_texture_dimension = maxi(max_texture_dimension, maxi(texture.get_width(), texture.get_height()))
 	ready = not textures.is_empty()
 	return ready
+
+func _load_grass_tiles(tiles: Array, pending: Dictionary) -> void:
+	# Export presets omit the redundant files. The manifest's authored byte
+	# identities leave each tile's rectangle and the generator format intact.
+	var representatives: Dictionary = {}
+	for tile: Dictionary in tiles:
+		var identity := str(tile.sha256)
+		var path := str(tile.path)
+		var existing: String = representatives.get(identity, "")
+		if (existing.is_empty() or path < existing) and ResourceLoader.exists(path):
+			representatives[identity] = path
+	for tile: Dictionary in tiles:
+		var path := str(tile.path)
+		var representative: String = representatives.get(str(tile.sha256), "")
+		if representative.is_empty():
+			errors.append("Missing campus layer: " + path)
+			continue
+		if not pending.has(representative):
+			var texture := load(representative) as Texture2D
+			if texture == null or maxf(texture.get_width(), texture.get_height()) > 2048:
+				errors.append("Invalid campus tile: " + representative)
+				continue
+			pending[representative] = texture
+		pending[path] = pending[representative]
 
 func release() -> void:
 	# Do not carry the campus GPU textures through every later chapter.
