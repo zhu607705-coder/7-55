@@ -12,7 +12,6 @@ const REVIEWED_SURFACE_HASHES:={
 	"res://scripts/presentation/library_story_view.gd":"e16a4d1ef23659a5ec2caa50c8058e1df8fe9abea01bda034e5a28550b10b492",
 	"res://scripts/ui/selected_dialogue_layout.gd":"5a303aa98f17d8a43414590485e7cd106c5cb024c0302e64bd4bbea2dcd24ff1",
 	"res://scripts/ui/checkin_success_view.gd":"ba871de6b29e5a4d79432185c3a58ff24ee22e71caff4c39b0d3d33d9e255e8e",
-	"res://scripts/ui/native_typography.gd":"d763b08aa1718e34bdf88b745af3635a8dbe157832105533859d6ddc229c89f2",
 }
 var checks:=0
 var failures:=0
@@ -53,6 +52,19 @@ func run()->void:
 			var rect:=button.get_global_rect()
 			check(shell.phone.get_global_rect().encloses(rect),"banner remains inside canonical phone")
 			var body_text:="检测到 7 分 55 秒未同步记录" if recovery else "速来！老师开始雷达签到！"
+			# Font loading can change independently. Inspect the labels actually shown to players.
+			var body: Label = button.get_node("NoticeBody")
+			check(body.text == body_text, "notice contains the complete authored message")
+			check(body.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART and body.get_visible_line_count() >= body.get_line_count(),
+				"wrapped notice text remains fully visible")
+			for label in [button.get_node("NoticeTitle") as Label, body]:
+				var face: Font = label.get_theme_font("font")
+				var text_covered := true
+				for character: String in label.text:
+					if not face.has_char(character.unicode_at(0)):
+						text_covered = false
+						break
+				check(text_covered, "rendered font covers every character in " + str(label.name))
 			var width:float=400/(424.0/378.0) if recovery else 352
 			check(button.size.is_equal_approx(Vector2(width,Surface.summary_height(width,body_text))),"banner hitbox follows the shared measured summary height")
 			check(button.get_node("NoticeBody").get_global_rect().end.y<=rect.end.y+.01,"wrapped banner body stays inside its visible card")
