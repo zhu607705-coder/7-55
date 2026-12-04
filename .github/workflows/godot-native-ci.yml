@@ -200,6 +200,15 @@ jobs:
           godot --version
       - name: Install locked source-test dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare the actual PNG decoder on the pixel-audit shard
+        env:
+          CI_MEDIA_INDEPENDENT_MIRROR: '1'
+        run: |
+          node godot_native/tools/validate_native.mjs --plan --shard '${{ matrix.shard }}/12' > "$RUNNER_TEMP/native-shard-plan.json"
+          needs_decoder=$(jq -r 'any(.stages[]; .id == "Pixel art audit exit status")' "$RUNNER_TEMP/native-shard-plan.json")
+          if [[ "$needs_decoder" == true ]]; then
+            node scripts/ensure-ci-media-tools.mjs
+          fi
       - name: Download immutable native inputs
         uses: actions/download-artifact@v4
         with:
