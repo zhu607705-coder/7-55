@@ -19,8 +19,19 @@ const ENDLESS_SCENE := "res://scenes/chapter4_endless_stair_preview.tscn"
 const TREE_PILOT_SCENE := "res://campuses/buct_pilots/chaoyang/scenes/promenade.tscn"
 var _entry_bridge:JavaScriptObject
 var _entry_snapshot_left:=0.0
+var _observe_callback: JavaScriptObject
+var _published_snapshot: Dictionary = {}
+var _controls_dirty := true
+var _controls_snapshot: Array = []
+var _digest_path := ""
+var _digest_mtime := -1
+var _digest_dirty := true
+var _digest := ""
 var flc_button: Button
-var opening := false
+var opening := false:
+	set(value):
+		opening = value
+		_controls_dirty = true
 var previews_open := false
 var closing_preview := false
 var preview_instance: Node
@@ -165,11 +176,36 @@ func _ready() -> void:
 	brightness_grade.set_strength(0.0)
 	WebContent.blocking_changed.connect(_sync_content_cover)
 	_sync_content_cover(WebContent.is_blocking())
+	State.snapshot_saved.connect(_invalidate_digest)
+	State.changed.connect(_invalidate_digest)
+	CloudSaves.status_changed.connect(_invalidate_digest)
+	for button: Button in _snapshot_buttons():
+		if is_instance_valid(button):
+			button.item_rect_changed.connect(_invalidate_controls)
+			button.visibility_changed.connect(_invalidate_controls)
+			button.toggled.connect(func(_pressed: bool): _invalidate_controls())
+	card.item_rect_changed.connect(_invalidate_controls)
+	content.item_rect_changed.connect(_invalidate_controls)
+	detail.item_rect_changed.connect(_invalidate_controls)
+	detail.visibility_changed.connect(_invalidate_controls)
+	content_scroll.get_v_scroll_bar().value_changed.connect(func(_value: float): _invalidate_controls())
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("""(()=>{let data={};Object.defineProperty(window,'__GODOT_755__',{configurable:true,value:Object.freeze({snapshot:()=>JSON.parse(JSON.stringify(data))})});window.__FLC_ENTRY_READONLY__={publish:raw=>{data=JSON.parse(raw)}};})()""",true)
+		JavaScriptBridge.eval("""(()=>{
+			let data='{}', observed=-1;
+			const bridge={frame:-1, observe:null, publish:raw=>{data=raw}};
+			Object.defineProperty(window,'__GODOT_755__',{configurable:true,value:Object.freeze({snapshot:()=>{
+				if(bridge.observe && observed!==bridge.frame){bridge.observe();observed=bridge.frame;}
+				const value=JSON.parse(data);
+				if(bridge.frame>=0)value.sampleFrame=bridge.frame;
+				return value;
+			}})});
+			window.__FLC_ENTRY_READONLY__=bridge;
+		})()""",true)
 		_entry_bridge=JavaScriptBridge.get_interface("__FLC_ENTRY_READONLY__")
 		# Publish readiness and its receipt together; never expose a bare entry flag.
 		_entry_bridge.publish(JSON.stringify(entry_snapshot()))
+		_observe_callback = JavaScriptBridge.create_callback(_observe_entry)
+		_entry_bridge.observe = _observe_callback
 		JavaScriptBridge.eval("delete window.__FLC_ENTRY_READONLY__",true)
 
 # WebContent owns a separate opaque CanvasLayer. Stop drawing this chooser
@@ -194,25 +230,68 @@ func _sync_content_cover(blocking: bool) -> void:
 		if is_instance_valid(focused) and focused.is_visible_in_tree() and (current_focus == null or not current_focus.is_visible_in_tree()):
 			focused.grab_focus()
 
-func entry_snapshot()->Dictionary:
-	var controls:Array=[]
+func _invalidate_digest() -> void:
+	_digest_dirty = true
+
+func _entry_save_digest() -> String:
+	if State.SAVE_PATH == State._save_receipt_path and not State._save_receipt_digest.is_empty():
+		return State._save_receipt_digest
+	# Only an explicit observation checks the fallback file. There is no disk
+	# poll in _process; the receipt path needs no filesystem call at all.
+	var path := State.SAVE_PATH
+	var exists := FileAccess.file_exists(path)
+	var mtime := FileAccess.get_modified_time(path) if exists else -1
+	if _digest_dirty or path != _digest_path or mtime != _digest_mtime:
+		_digest = FileAccess.get_sha256(path) if exists else ""
+		_digest_path = path
+		_digest_mtime = mtime
+		_digest_dirty = false
+	return _digest
+
+func _invalidate_controls() -> void:
+	_controls_dirty = true
+
+func _snapshot_buttons() -> Array[Button]:
 	var entry_buttons: Array[Button] = [story_button,flc_button,campus_button,haidian_button,changping_button,preview_button]
 	entry_buttons.append_array(protagonist_buttons)
 	if not ReleaseContent.chapter_available(3): entry_buttons.append_array([restart_button,manage_button])
-	for button:Button in entry_buttons:
+	return entry_buttons
+
+func _read_controls() -> Array:
+	if not _controls_dirty: return _controls_snapshot
+	var controls: Array = []
+	for button: Button in _snapshot_buttons():
 		if not is_instance_valid(button) or not button.is_visible_in_tree():continue
 		var rect:=button.get_global_rect()
 		controls.append({"name":str(button.name),"text":button.text,"type":"Button","disabled":button.disabled or opening,"pressed":button.button_pressed,"rect":{"x":rect.position.x,"y":rect.position.y,"width":rect.size.x,"height":rect.size.y}})
 	if not ReleaseContent.chapter_available(3) and detail.is_visible_in_tree():
 		var rect := detail.get_global_rect()
 		controls.append({"name":str(detail.name),"text":detail.text,"type":"Label","disabled":false,"rect":{"x":rect.position.x,"y":rect.position.y,"width":rect.size.x,"height":rect.size.y}})
+	_controls_snapshot = controls
+	_controls_dirty = false
+	return controls
+
+func entry_snapshot()->Dictionary:
 	var bounds:=get_viewport_rect()
-	return {"entry":true,"savePersistence":get_tree().root.get_meta("flc_exit_receipt",{}),"saveDigest":FileAccess.get_sha256(State.SAVE_PATH) if FileAccess.file_exists(State.SAVE_PATH) else "","engine":"Godot","sampleFrame":Engine.get_process_frames(),"visibleControls":controls,"viewport":{"x":bounds.position.x,"y":bounds.position.y,"width":bounds.size.x,"height":bounds.size.y},"content":WebContent.read_snapshot()}
+	return {"entry":true,"savePersistence":get_tree().root.get_meta("flc_exit_receipt",{}).duplicate(true),"saveDigest":_entry_save_digest(),"engine":"Godot","sampleFrame":Engine.get_process_frames(),"visibleControls":_read_controls().duplicate(true),"viewport":{"x":bounds.position.x,"y":bounds.position.y,"width":bounds.size.x,"height":bounds.size.y},"content":WebContent.read_snapshot()}
+
+func _observe_entry(_args: Array) -> void:
+	# JS transport progress has no native change signal. Read it on demand,
+	# at most once per heartbeat, rather than serializing it on every tick.
+	var snapshot := entry_snapshot()
+	_entry_bridge.frame = snapshot.sampleFrame
+	_published_snapshot.sampleFrame = snapshot.sampleFrame
+	if snapshot != _published_snapshot:
+		_entry_bridge.publish(JSON.stringify(snapshot))
+		_published_snapshot = snapshot
+
 func _process(dt:float)->void:
 	if _entry_bridge==null:return
 	_entry_snapshot_left-=dt
 	if _entry_snapshot_left<=0:
-		_entry_snapshot_left=.1;_entry_bridge.publish(JSON.stringify(entry_snapshot()))
+		_entry_snapshot_left=.1
+		_entry_bridge.frame=Engine.get_process_frames()
+
 func _exit_tree()->void:
 	if WebContent.blocking_changed.is_connected(_sync_content_cover):
 		WebContent.blocking_changed.disconnect(_sync_content_cover)
@@ -222,6 +301,8 @@ func _exit_tree()->void:
 		_content_cover_active = false
 	_focus_before_content_cover = null
 	if _entry_bridge!=null:
+		_entry_bridge.observe = null
+		_observe_callback = null
 		JavaScriptBridge.eval("if(window.__GODOT_755__?.snapshot?.().entry)delete window.__GODOT_755__",true)
 		_entry_bridge=null
 
@@ -277,6 +358,7 @@ func _choose_protagonist(variant: String) -> void:
 	_sync_protagonist_picker()
 
 func _sync_protagonist_picker() -> void:
+	_invalidate_controls()
 	if _protagonist_save_path != State.SAVE_PATH:
 		_protagonist_save_path = State.SAVE_PATH
 		_protagonist_pending = ""
@@ -301,6 +383,7 @@ func _paper_focus(button: Button) -> void:
 	button.add_theme_stylebox_override("focus",focus)
 
 func _layout() -> void:
+	_invalidate_controls()
 	if not is_inside_tree() or not is_instance_valid(card) or not card.visible:return
 	var available:=get_viewport_rect().size
 	var width:=minf(640 if previews_open else 460,available.x-32)
@@ -476,6 +559,7 @@ func open_story() -> void:
 	if opening or not State.save_compatibility_error.is_empty(): return
 	if OS.has_feature("web") and not CloudSaves.can_enter(): CloudSaves.show_manager();return
 	if State.at_unstarted_opening() and not _protagonist_pending.is_empty() and not State.choose_opening_protagonist(_protagonist_pending):
+		_invalidate_controls()
 		detail.text = "角色选择暂未保存，请重试。"
 		detail.show()
 		return

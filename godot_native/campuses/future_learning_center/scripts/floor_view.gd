@@ -100,11 +100,9 @@ var place_label:Label
 var ui:CanvasLayer
 var invalid_frames:=0
 var visible_modules:=0
-var floor_tile:Texture2D
 
 func _ready()->void:
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
-	floor_tile=ImageTexture.create_from_image(_texture("res://campuses/future_learning_center/assets/rooms/pantry_ambient.png").get_image().get_region(Rect2i(1020,450,120,120)))
 	texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
 	locomotion.art.ensure_loaded()
 	add_child(camera);camera.enabled=true;camera.position_smoothing_enabled=false

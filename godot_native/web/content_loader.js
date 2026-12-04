@@ -103,14 +103,17 @@
     try{Promise.resolve(body.cancel()).catch(()=>{});}catch(_){}
   }
   async function digestParts(parts,signal,sliceBytes=BLOCK_BYTES) {
-    // Keep the WASM chunks separate: concatenating a second whole engine buffer
-    // just to hash it increases peak startup memory. Yield between 1 MiB slices
-    // so fallback verification cannot monopolize an input/rendering frame.
-    const hash = sha256();
-    for (const bytes of parts) for (let offset = 0; offset < bytes.byteLength; offset += sliceBytes) {
+    // Hash in order without concatenating WASM. On slow CPUs, yield after
+    // about 4 ms rather than occupying the thread for a whole 1 MiB block.
+    const hash=sha256();
+    let began=clockNow(), processed=0;
+    for(const bytes of parts)for(let offset=0;offset<bytes.byteLength;offset+=BACKGROUND_SLICE_BYTES) {
       checkSignal(signal);
-      hash.update(bytes.subarray(offset, offset + sliceBytes));
-      if (bytes.byteLength >= sliceBytes || parts.length > 1) await yieldToBrowser();
+      const slice=bytes.subarray(offset,offset+BACKGROUND_SLICE_BYTES);
+      hash.update(slice);processed+=slice.byteLength;
+      if(processed>=sliceBytes || clockNow()-began>=4) {
+        await yieldToBrowser();began=clockNow();processed=0;
+      }
     }
     checkSignal(signal);return hash.hex();
   }
@@ -191,6 +194,7 @@
     });
     return chunks;
   }
+  const chunkTransferFailures=new WeakSet();
   function createResourceCache() {
     let database, unavailable=false, writesPaused=false;
     let activeDownloads=0;
@@ -238,6 +242,10 @@
           catch(error){cancelBody(reader);throw error;}
         } else await append(new Uint8Array(await network.wait(response.arrayBuffer())));
         if(received!==chunk.bytes)throw chunkIntegrityError();return bytes;
+      } catch(error) {
+        checkSignal(signal);
+        if(error && typeof error==='object' && error.name!=='ChunkIntegrityError')chunkTransferFailures.add(error);
+        throw error;
       } finally {if(network)network.close();release();}
     }
     function db() {
@@ -323,40 +331,59 @@
         received+=bytes.byteLength;
         if(options.onProgress)options.onProgress(received,resource.bytes,{reusedBytes:reused,networkBytes:network,storage:stats.storage});
       }
-      let cached=[], legacyRows=[];
-      for(let index=0;index<chunks.length;index++) {
-        checkSignal(signal);
-        if(index%8===0) {
-          const batch=chunks.slice(index,index+8);
-          cached=await operation('readonly',store=>batch.map(chunk=>store.get(chunkKey(chunk))),{signal})||[];
-          const misses=batch.map((_,offset)=>offset).filter(offset=>!cached[offset]);
-          legacyRows=[];
-          if(misses.length) {
-            const rows=await operation('readonly',store=>misses.map(offset=>store.get(key(resource,index+offset))),{signal})||[];
-            misses.forEach((offset,position)=>{legacyRows[offset]=rows[position];});
-          }
-        }
-        const chunk=chunks[index], canonical=chunkKey(chunk), slot=index%8;
-        const saved=cached[slot]||legacyRows[slot], legacy=!!legacyRows[slot];
-        cached[slot]=null;legacyRows[slot]=null;
-        const bytes=saved && saved.bytes instanceof ArrayBuffer?new Uint8Array(saved.bytes):null;
-        // Missing cache entries do not consume content bytes. Deferring each
-        // miss would delay the first network request by the whole chunk count.
-        if(bytes && options.pace)await options.pace(0,signal);
-        if(bytes && bytes.byteLength===chunk.bytes && await verifyBytes(bytes,signal,!!options.pace)===chunk.sha256) {
-          if(legacy) {
-            const migrated=await operation('readwrite',store=>store.put({bytes:bytes.buffer,digest:chunk.sha256},canonical),{signal});
-            if(migrated!==null)await operation('readwrite',store=>store.delete(key(resource,index)),{signal});
-          }
-          persisted+=bytes.byteLength;reused+=bytes.byteLength;accept(index,bytes);
-        }
-        else {if(saved)await operation('readwrite',store=>store.delete(legacy?key(resource,index):canonical),{discard:true,signal});missing.push(index);}
+      let scanComplete=false, available, notify;
+      function wakeWorkers() {
+        if(!notify)return;
+        const wake=notify;
+        available=notify=null;
+        wake();
       }
-      // Independent complete small files avoid compressed HTTP Range offsets.
-      // Three workers bound peak transient memory and connection pressure.
-      async function worker() {
-        while(next<missing.length) {
+      async function scanCache() {
+        let cached=[], legacyRows=[];
+        for(let index=0;index<chunks.length;index++) {
           checkSignal(signal);
+          if(index%8===0) {
+            const batch=chunks.slice(index,index+8);
+            cached=await operation('readonly',store=>batch.map(chunk=>store.get(chunkKey(chunk))),{signal})||[];
+            const misses=batch.map((_,offset)=>offset).filter(offset=>!cached[offset]);
+            legacyRows=[];
+            if(misses.length) {
+              const rows=await operation('readonly',store=>misses.map(offset=>store.get(key(resource,index+offset))),{signal})||[];
+              misses.forEach((offset,position)=>{legacyRows[offset]=rows[position];});
+            }
+          }
+          const chunk=chunks[index], canonical=chunkKey(chunk), slot=index%8;
+          const saved=cached[slot]||legacyRows[slot], legacy=!!legacyRows[slot];
+          cached[slot]=null;legacyRows[slot]=null;
+          const bytes=saved && saved.bytes instanceof ArrayBuffer?new Uint8Array(saved.bytes):null;
+          // Missing cache entries do not consume content bytes. Deferring each
+          // miss would delay the first network request by the whole chunk count.
+          if(bytes && options.pace)await options.pace(0,signal);
+          if(bytes && bytes.byteLength===chunk.bytes && await verifyBytes(bytes,signal,!!options.pace)===chunk.sha256) {
+            if(legacy) {
+              const migrated=await operation('readwrite',store=>store.put({bytes:bytes.buffer,digest:chunk.sha256},canonical),{signal});
+              if(migrated!==null)await operation('readwrite',store=>store.delete(key(resource,index)),{signal});
+            }
+            persisted+=bytes.byteLength;reused+=bytes.byteLength;accept(index,bytes);
+          }
+          else {if(saved)await operation('readwrite',store=>store.delete(legacy?key(resource,index):canonical),{discard:true,signal});missing.push(index);if(!options.pace)wakeWorkers();}
+        }
+        scanComplete=true;
+        wakeWorkers();
+      }
+      // Start downloads as soon as a foreground miss is known. The remaining
+      // IDB lookups and verification can overlap the network, with only chunk
+      // indexes queued. Paced background transfers keep cache-first ordering.
+      // The shared acquire() limit still bounds all requests across resources.
+      async function worker() {
+        while(true) {
+          checkSignal(signal);
+          if(next===missing.length) {
+            if(scanComplete)return;
+            if(!available)available=new Promise(resolve=>{notify=resolve;});
+            await abortable(available,signal);
+            continue;
+          }
           const index=missing[next++], chunk=chunks[index];
           let bytes;
           for(const cacheMode of ['force-cache','reload']) {
@@ -378,9 +405,12 @@
           accept(index,bytes);
         }
       }
-      const workers=Array.from({length:Math.min(options.pace?1:3,missing.length)},worker);
-      try { await Promise.all(workers); }
-      catch(error){controller.abort();await Promise.allSettled(workers);throw error;}
+      const scan=scanCache();
+      const tasks=[scan];
+      if(options.pace)tasks.push(scan.then(worker));
+      else tasks.push(...Array.from({length:Math.min(3,chunks.length)},worker));
+      try { await Promise.all(tasks); }
+      catch(error){controller.abort();await Promise.allSettled(tasks);throw error;}
       const digest=options.response?await digestParts(output,signal):await verifyBytes(output,signal,!!options.pace);
       if(digest!==resource.sha256){await discard(resource,0,signal);throw new Error('Content digest differs');}
       return completed(resource,options,output,reused,network,persisted);
@@ -486,7 +516,7 @@
       // whole-file concatenation or persistent override of browser fetch.
       return completed(resource,options,output,reused,network,persisted);
     }
-    return {load,discard,snapshot:()=>({...stats})};
+    return {load,discard,hasChunkStore:async()=>!!(await db())&&!writesPaused,snapshot:()=>({...stats})};
   }
   function bootResources(build,manifest,executable) {
     if(!build || !Array.isArray(build.files) || typeof executable!=='string')throw new Error('Invalid boot manifest');
@@ -592,21 +622,42 @@
       timing.verifyMs+=run.cacheStorageVerifyMs||0;
       const began=clockNow(), path='/755-content/'+record.pack.sha256+'.pck';
       engine.copyToFS(path,record.buffer);timing.copyToFsMs=clockNow()-began;
+      if(record.indexedDBComplete || record.source==='verified-cache')record.buffer=null;
       record.timings=timing;record.status='mounting';run.ackStartedAt=clockNow();
       notify(record,path,'');
     }
     async function download(run) {
       const record=run.record, signal=run.controller.signal;
       const pace=run.optional ? (bytes,signal)=>budget.pace(bytes,signal,()=>foreground.has(record.pack.id)) : null;
-      const store = await abortable(cache(),signal);
+      // Chunked PCKs normally live only in IDB. Keep whole-response caching
+      // for legacy packs, denied storage, and recovery after a failed transfer.
+      async function wholeResponse() {
+        run.store=await abortable(cache(),signal);
+        const began=clockNow();
+        const hit=run.store && await optionalStorage(run.store.match(cacheKey(record.pack)),signal);
+        current(run);run.cacheLookupMs+=clockNow()-began;
+        return hit;
+      }
+      run.cacheLookupMs=0;
+      const chunkStore=record.pack.transportChunks && resourceCache.hasChunkStore && await abortable(resourceCache.hasChunkStore(),signal);
       current(run);
-      const lookupBegan=clockNow();
-      let response = record.attempts === 1 && store ? await optionalStorage(store.match(cacheKey(record.pack)),signal) : null;
-      current(run);
-      run.cacheLookupMs=clockNow()-lookupBegan;
-      record.source = response ? 'verified-cache' : 'network';
-      if (!response) {
-        const loaded = await resourceCache.load(record.pack, { signal, pace, priority: foreground.has(record.pack.id) ? 'high' : 'low', onProgress: count => { if(active===run&&!disposed&&!signal.aborted)record.received = count; } });
+      let response=record.attempts===1 && !chunkStore ? await wholeResponse() : null;
+      record.source=response?'verified-cache':'network';
+      let loaded;
+      if(!response) {
+        try {
+          loaded=await resourceCache.load(record.pack, { signal, pace, priority: foreground.has(record.pack.id) ? 'high' : 'low', onProgress: count => { if(active===run&&!disposed&&!signal.aborted)record.received = count; } });
+        } catch(error) {
+          current(run);
+          // A previous quota-limited session may have committed only a whole
+          // response. It remains usable offline even if IDB now opens again.
+          if(!chunkStore || record.attempts!==1 || !chunkTransferFailures.has(error))throw error;
+          response=await wholeResponse();
+          if(!response)throw error;
+          record.source='verified-cache';
+        }
+      }
+      if(loaded) {
         current(run);
         // Only completed IDB transactions count toward a complete cached pack.
         record.indexedDBComplete = loaded.indexedDBComplete;
@@ -672,7 +723,7 @@
         const cancelled=disposed||run.controller.signal.aborted||error.name==='AbortError';
         run.controller.abort(); // Stop sibling chunk workers after any failure.
         record.status = cancelled?'idle':'error'; record.error = cancelled?'':String(error.message || error); record.buffer = null;
-        if(!cancelled){const store = await cache(); if (store) await optionalStorage(store.delete(cacheKey(record.pack)));}
+        if(!cancelled && run.store)await optionalStorage(run.store.delete(cacheKey(record.pack)));
         if(active!==run)return;
         active = null;if(!cancelled)notify(record, '', record.error);pump();
       }
@@ -715,12 +766,23 @@
         if (disposed || !record || !run || record !== run.record || record.status !== 'mounting') return;
         record.timings.nativeAckMs=clockNow()-run.ackStartedAt;
         record.status = accepted ? 'mounted' : 'error'; record.error = accepted ? '' : String(message || 'Content verification failed');
-        const store = await cache();
-        if(disposed||active!==run)return;
-        if (accepted && store && !record.indexedDBComplete && record.source !== 'verified-cache') {
-          await optionalStorage(store.put(cacheKey(record.pack), new Response(record.buffer, { headers: { 'Content-Type': 'application/octet-stream' } })));
-        } else if (!accepted && store) await optionalStorage(store.delete(cacheKey(record.pack)));
-        if (!accepted) await resourceCache.discard(record.pack);
+        if (accepted && record.buffer) {
+          const store = run.store || await cache();
+          if(disposed||active!==run)return;
+          if(store) {
+            const response=new Response(record.buffer, { headers: { 'Content-Type': 'application/octet-stream' } });
+            record.buffer=null;
+            await optionalStorage(store.put(cacheKey(record.pack), response));
+          }
+        } else if (!accepted) {
+          record.buffer=null;
+          // A native rejection invalidates any older whole-response fallback
+          // for this identity, even when this attempt came entirely from IDB.
+          const store = run.store || await cache();
+          if(disposed||active!==run)return;
+          if(store)await optionalStorage(store.delete(cacheKey(record.pack)));
+          await resourceCache.discard(record.pack);
+        }
         record.buffer = null;if(active===run){active = null;pump();}
       },
       progress: () => {
