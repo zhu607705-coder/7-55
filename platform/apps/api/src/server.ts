@@ -25,6 +25,7 @@ async function main() {
     gameExportDir: config.gameExportDir,
     community: pool ? createCommunityStore(pool) : undefined,
     gameSaves: pool ? createGameSaveStore(pool) : undefined,
+    readCacheTtlMs: 10_000,
     catalog: {
       async listPublicChapters() {
         if (!pool) throw new ServiceUnavailable();

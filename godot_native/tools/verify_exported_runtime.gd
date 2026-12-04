@@ -35,7 +35,7 @@ func run() -> void:
 	check(ResourceLoader.exists("res://scripts/ui/native_zjuding_loading_art.gd"),"native cropped loading presentation is packed")
 	check(ResourceLoader.exists("res://scripts/ui/native_weather_icon.gd"),"native weather icon renderer is packed")
 	check(ResourceLoader.exists("res://scripts/ui/native_tiyi_identity.gd"),"native sports-app visual adapter is packed")
-	check(ResourceLoader.exists("res://assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf"),"bundled original font is packed")
+	check(ResourceLoader.exists("res://ui_assets/fonts/FusionPixel-CoreSubset.ttf") or ResourceLoader.exists("res://assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf"),"bundled original/subset symbol font is packed")
 	var state=root.get_node("State")
 	check(state.get_script() is GDScript,"state controller is native GDScript")
 	var reload_mode=OS.get_cmdline_user_args().has("--reload")

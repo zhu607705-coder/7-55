@@ -27,7 +27,8 @@ export function createWebServer({directory}) {
   const manifestPath=path.join(root,'build-manifest.json');
   const manifest=fs.existsSync(manifestPath)?JSON.parse(fs.readFileSync(manifestPath,'utf8')):{};
   const receipt=verifyWebCompression(root,manifest.transportCompression);
-  const compressed=new Map((receipt?.files||[]).map(row=>[row.source,row]));
+  const compressedGzip=new Map((receipt?.files||[]).map(row=>[row.source,row]));
+  const compressedBrotli=new Map((receipt?.brotli?.files||[]).map(row=>[row.source,row]));
   const recorded=new Map((manifest.files||[]).map(row=>[row.path,row]));
   const server=http.createServer((request,response)=>{
     const error=(status,message)=>{response.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','Vary':'Accept-Encoding'});response.end(request.method==='HEAD'?'':message+'\n');};
@@ -38,32 +39,40 @@ export function createWebServer({directory}) {
       const decoded=decodeURIComponent(raw);
       if(!decoded.startsWith('/')||/[\\\x00-\x1f]/.test(decoded)||decoded.split('/').some(part=>part==='..'||part==='.'||part.startsWith('.'))) throw Error('Invalid path');
       relative=decoded.slice(1);if(!relative||relative.endsWith('/'))relative+='index.html';
-      if(relative.endsWith('.gz'))throw Error('Transport sidecars are not public routes');
+      if(relative.endsWith('.gz')||relative.endsWith('.br'))throw Error('Transport sidecars are not public routes');
       full=path.resolve(root,relative);
       if(!full.startsWith(root+path.sep))throw Error('Outside root');
       const real=fs.realpathSync(full);
       if(real!==full||!real.startsWith(root+path.sep)||!fs.statSync(full).isFile())throw Error('Not a regular release file');
       query=new URL(request.url,'http://localhost').searchParams;
     } catch {error(404,'Not found');return;}
-    const source=recorded.get(relative), gzip=compressed.get(relative);
-    const gzipQuality=quality(request.headers['accept-encoding'],'gzip'), identityQuality=quality(request.headers['accept-encoding'],'identity');
-    const useGzip=!!gzip&&gzipQuality>0&&gzipQuality>=identityQuality;
-    if(!useGzip&&identityQuality===0){error(406,'No acceptable representation');return;}
-    const chosen=useGzip?path.join(root,gzip.file):full;
+    const source=recorded.get(relative), gzip=compressedGzip.get(relative), brotli=compressedBrotli.get(relative);
+    const accept=request.headers['accept-encoding'];
+    const brQuality=quality(accept,'br'), gzipQuality=quality(accept,'gzip'), identityQuality=quality(accept,'identity');
+    const candidates=[];
+    if(brotli&&brQuality>0)candidates.push({encoding:'br',q:brQuality,rank:2,row:brotli});
+    if(gzip&&gzipQuality>0)candidates.push({encoding:'gzip',q:gzipQuality,rank:1,row:gzip});
+    if(identityQuality>0)candidates.push({encoding:'identity',q:identityQuality,rank:0,row:null});
+    candidates.sort((a,b)=>(b.q-a.q)||(b.rank-a.rank));
+    const selected=candidates[0];
+    if(!selected){error(406,'No acceptable representation');return;}
+    const encoding=selected.encoding;
+    const isCompressed=encoding!=='identity';
+    const chosen=isCompressed?path.join(root,selected.row.file):full;
     let stat;try{stat=fs.statSync(chosen);}catch{error(404,'Not found');return;}
-    const digest=useGzip?gzip.sha256:source?.sha256;
-    const etag=digest?'"'+digest+'-'+(useGzip?'gzip':'identity')+'"':null;
+    const digest=isCompressed?selected.row.sha256:source?.sha256;
+    const etag=digest?'"'+digest+'-'+encoding+'"':null;
     const immutable=/^(?:boot|content|boot-art|boot-fonts)\//.test(relative)&&/[a-f0-9]{16}/.test(relative)||source&&query.get('v')===source.sha256;
-    const headers={'Content-Type':mime(relative),'Content-Length':String(stat.size),'Vary':'Accept-Encoding','Cache-Control':immutable?'public, max-age=31536000, immutable':'no-cache','X-Content-Type-Options':'nosniff','Accept-Ranges':useGzip?'none':'bytes'};
-    if(useGzip)headers['Content-Encoding']='gzip';
+    const headers={'Content-Type':mime(relative),'Content-Length':String(stat.size),'Vary':'Accept-Encoding','Cache-Control':immutable?'public, max-age=31536000, immutable':'no-cache','X-Content-Type-Options':'nosniff','Accept-Ranges':isCompressed?'none':'bytes'};
+    if(isCompressed)headers['Content-Encoding']=encoding;
     if(etag)headers.ETag=etag;
     if(etag&&String(request.headers['if-none-match']||'').split(',').map(s=>s.trim().replace(/^W\//,'')).some(s=>s===etag||s==='*')) {
       delete headers['Content-Length'];response.writeHead(304,headers);response.end();return;
     }
-    // Encoded ranges are not decoded PCK ranges: gzip deliberately resets to
+    // Encoded ranges are not decoded PCK ranges: compressed responses deliberately reset to
     // a complete 200. Identity media keep seeking and ordinary resume support.
     let status=200, start=0, end=stat.size-1;
-    if(!useGzip&&request.headers.range&&(!request.headers['if-range']||request.headers['if-range']===etag)) {
+    if(!isCompressed&&request.headers.range&&(!request.headers['if-range']||request.headers['if-range']===etag)) {
       const range=/^bytes=(\d*)-(\d*)$/.exec(request.headers.range);
       if(range&&(range[1]||range[2])) {
         if(range[1]) {start=Number(range[1]);end=range[2]?Math.min(Number(range[2]),end):end;}
@@ -90,5 +99,5 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   const host=option('host','127.0.0.1'),port=Number(option('port','5241'));
   if(!Number.isInteger(port)||port<0||port>65535)throw Error('Invalid server port');
   const server=createWebServer({directory});
-  server.listen(port,host,()=>console.log(JSON.stringify({directory,host,port:server.address().port,compression:'receipt-verified gzip negotiation'})));
+  server.listen(port,host,()=>console.log(JSON.stringify({directory,host,port:server.address().port,compression:'receipt-verified br/gzip negotiation'})));
 }

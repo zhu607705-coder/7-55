@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url';
 const project=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'755-ui-font-pack-'));
 try {
-  const fonts=['ui_assets/fonts/MorningNote-Regular.ttf','ui_assets/fonts/MorningNote-Medium.ttf','assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf'];
+  const fonts=['ui_assets/fonts/MorningNote-Regular.ttf','ui_assets/fonts/MorningNote-Medium.ttf','ui_assets/fonts/FusionPixel-CoreSubset.ttf'];
   const licenses=['ui_assets/fonts/OFL.txt','ui_assets/fonts/MORNING_NOTE_OFL.txt','assets/rpg/fonts/licenses/FUSION_PIXEL_FONT_OFL.txt'];
   const records=[['project.binary',Buffer.from('controlled ownership fixture, not a PCK')]];
   const required=[];

@@ -4,7 +4,7 @@ import { fileSha256 } from './web_content_delivery.mjs';
 import { verifyBootChunks } from './web_boot_chunks.mjs';
 import { verifyContentChunks } from './web_content_chunks.mjs';
 import { assertTokenizedWebScripts } from './web_story_content_policy.mjs';
-import { prepareWebCompression, verifyWebCompression } from './web_precompress.mjs';
+import { prepareWebCompression, verifyWebCompression, listVerifiedCompressedFiles } from './web_precompress.mjs';
 
 // Derive a second artifact instead of taking content away from campaign QA.
 // Unknown content families require an explicit release decision.
@@ -93,7 +93,7 @@ assert(groups.length === groupIDs.size && sum(groups, 'entries') === entries.len
 assertTokenizedWebScripts(entries);
 
 function keep(file) {
-  const original = file.endsWith('.gz') ? file.slice(0, -3) : file;
+  const original = file.endsWith('.gz') || file.endsWith('.br') ? file.slice(0, -3) : file;
   if (original === manifestFile || internalFiles.has(original)) return false;
   assert(!/\.(?:gd|map|blend1?|psd|kra)$/i.test(original), `Authoring or diagnostic file in Pages artifact: ${original}`);
   if (!original.startsWith('content/')) return true;
@@ -129,28 +129,49 @@ try {
   copy(manifestFile, json, site);
   const compressedJson = prepareWebCompression(json);
   for (const file of compressedJson.files) copy(file.file, site, json);
+  for (const file of compressedJson.brotli?.files ?? []) copy(file.file, site, json);
   const compressionFiles = [...(build.transportCompression?.files ?? []).filter(record => keep(record.file)), ...compressedJson.files]
     .sort((a, b) => a.source.localeCompare(b.source));
+  const brotliFiles = build.transportCompression?.brotli != null || compressedJson.brotli != null
+    ? [...(build.transportCompression?.brotli?.files ?? []).filter(record => keep(record.file)), ...(compressedJson.brotli?.files ?? [])]
+        .sort((a, b) => a.source.localeCompare(b.source))
+    : null;
+  const brotliMeta = build.transportCompression?.brotli ?? compressedJson.brotli;
+  const brotli = brotliFiles ? {
+    ...brotliMeta,
+    files: brotliFiles,
+    bytes: sum(brotliFiles, 'bytes'),
+    sourceBytes: sum(brotliFiles, 'sourceBytes'),
+    savedBytes: sum(brotliFiles, 'sourceBytes') - sum(brotliFiles, 'bytes'),
+  } : null;
+  const { brotli: _jsonBrotli, ...compressedJsonBase } = compressedJson;
   const transportCompression = {
-    ...compressedJson, files: compressionFiles,
+    ...compressedJsonBase, files: compressionFiles,
     bytes: sum(compressionFiles, 'bytes'), sourceBytes: sum(compressionFiles, 'sourceBytes'),
     savedBytes: sum(compressionFiles, 'sourceBytes') - sum(compressionFiles, 'bytes'),
+    ...(brotli ? { brotli } : {}),
   };
-  const compressedPaths = verifyWebCompression(site, transportCompression).files.map(record => record.file);
+  const verifiedCompression = verifyWebCompression(site, transportCompression);
+  const compressedPaths = listVerifiedCompressedFiles(verifiedCompression);
   const boot = verifyBootChunks(site, build.bootChunks, { verifiedCompressedFiles: compressedPaths });
   const transportChunks = verifyContentChunks(site, packs, { verifiedCompressedFiles: compressedPaths });
-  const files = [...copied, ...[manifestFile, ...compressedJson.files.map(record => record.file)].map(file => identity(site, file))]
+  const generatedManifestFiles = [manifestFile, ...listVerifiedCompressedFiles(compressedJson)];
+  const files = [...copied, ...generatedManifestFiles.map(file => identity(site, file))]
     .sort((a, b) => a.path.localeCompare(b.path));
   const actualFiles = new Map(files.map(file => [file.path, file]));
   for (const pack of [content.core, ...packs]) verifyIdentity(actualFiles, pack.file, pack);
-  const initialFiles = files.filter(file => !file.path.startsWith('liangzhu-trailer/') && !file.path.endsWith('.gz')
+  const initialFiles = files.filter(file => !file.path.startsWith('liangzhu-trailer/') && !file.path.endsWith('.gz') && !file.path.endsWith('.br')
     && !file.path.startsWith('content/') && !['index.pck', 'index.wasm'].includes(file.path));
   const gzipBySource = new Map(compressionFiles.map(record => [record.source, record]));
+  const brotliBySource = new Map((brotliFiles ?? []).map(record => [record.source, record]));
   const initialGzipPayloadBytes = initialFiles.reduce((bytes, file) => bytes + (gzipBySource.get(file.path)?.bytes ?? file.bytes), 0);
+  const initialBrotliPayloadBytes = initialFiles.reduce((bytes, file) => bytes + (brotliBySource.get(file.path)?.bytes ?? gzipBySource.get(file.path)?.bytes ?? file.bytes), 0);
   // Count one transfer representation per game resource, including activities.
   // The standalone trailer pages and build-time audit files are separate.
   const gameGzipPayloadBytes = packs.reduce((bytes, pack) => bytes + (pack.transportChunks ?? [pack])
     .reduce((packed, resource) => packed + (gzipBySource.get(resource.file)?.bytes ?? resource.bytes), 0), initialGzipPayloadBytes);
+  const gameBrotliPayloadBytes = packs.reduce((bytes, pack) => bytes + (pack.transportChunks ?? [pack])
+    .reduce((packed, resource) => packed + (brotliBySource.get(resource.file)?.bytes ?? gzipBySource.get(resource.file)?.bytes ?? resource.bytes), 0), initialBrotliPayloadBytes);
   assert(initialGzipPayloadBytes <= mobileStartupBudgetBytes,
     `Pages startup payload ${initialGzipPayloadBytes} bytes exceeds the ${mobileStartupBudgetBytes}-byte mobile transfer budget`);
   const totalPayloadBytes = sum(files, 'bytes');
@@ -162,10 +183,12 @@ try {
   const { sourceChanges, content: { inventorySha256, ...contentBuild }, ...publicBuild } = build;
   const publishedBuild = {
     ...publicBuild, releasePolicy, files, totalPayloadBytes, transportCompression,
-    logicalPayloadBytes: totalPayloadBytes - transportCompression.bytes - boot.bytes - transportChunks.bytes,
+    logicalPayloadBytes: totalPayloadBytes - transportCompression.bytes - (transportCompression.brotli?.bytes ?? 0) - boot.bytes - transportChunks.bytes,
     initialPayloadBytes: sum(initialFiles, 'bytes'),
     initialGzipPayloadBytes,
+    initialBrotliPayloadBytes,
     gameGzipPayloadBytes,
+    gameBrotliPayloadBytes,
     fullPack: { ...build.fullPack, role: 'source-full-export' },
     content: { ...contentBuild, packs: packs.length, deferredBytes: sum(packs, 'bytes'),
       exactCoverage: false, exactPublishedCoverage: true, entryCount: entries.length, transportChunks,

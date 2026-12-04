@@ -18,7 +18,12 @@ const FOLDED_SCENE := "res://scenes/chapter4_folded_chase_preview.tscn"
 const ENDLESS_SCENE := "res://scenes/chapter4_endless_stair_preview.tscn"
 const TREE_PILOT_SCENE := "res://campuses/buct_pilots/chaoyang/scenes/promenade.tscn"
 var _entry_bridge:JavaScriptObject
-var _entry_snapshot_left:=0.0
+var _observe_callback: JavaScriptObject
+var _published_snapshot: Dictionary = {}
+var _digest_path := ""
+var _digest_mtime := -1
+var _digest_dirty := true
+var _digest := ""
 var flc_button: Button
 var opening := false
 var previews_open := false
@@ -137,7 +142,7 @@ func _ready() -> void:
 		community_note=Label.new();community_note.text="分享经历 · 反馈卡点 · 看制作进展"
 		community_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;community_note.add_theme_color_override("font_color",UiMaterial.WOOD);content.add_child(community_note)
 	flc_button=_button("未来学习中心 · 自由探索",open_flc);flc_button.name="OpenFutureLearningCenter";flc_button.set_meta("tactile_paper_ink",true);content.add_child(flc_button)
-	if OS.has_feature("web"): flc_button.disabled=CloudSaves.chapter_locked
+	if OS.has_feature("web"): flc_button.disabled=not CloudSaves.can_enter()
 	if not State.save_compatibility_error.is_empty():
 		story_button.disabled=true;flc_button.disabled=true
 		detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -165,12 +170,26 @@ func _ready() -> void:
 	brightness_grade.set_strength(0.0)
 	WebContent.blocking_changed.connect(_sync_content_cover)
 	_sync_content_cover(WebContent.is_blocking())
+	State.snapshot_saved.connect(_invalidate_digest)
+	State.changed.connect(_invalidate_digest)
+	CloudSaves.status_changed.connect(_invalidate_digest)
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("""(()=>{let data={};Object.defineProperty(window,'__GODOT_755__',{configurable:true,value:Object.freeze({snapshot:()=>JSON.parse(JSON.stringify(data))})});window.__FLC_ENTRY_READONLY__={publish:raw=>{data=JSON.parse(raw)}};})()""",true)
+		JavaScriptBridge.eval("""(()=>{
+			let data='{}';
+			const bridge={observe:null, publish:raw=>{data=raw}};
+			Object.defineProperty(window,'__GODOT_755__',{configurable:true,value:Object.freeze({snapshot:()=>{
+				if(bridge.observe){bridge.observe();}
+				return JSON.parse(data);
+			}})});
+			window.__FLC_ENTRY_READONLY__=bridge;
+		})()""",true)
 		_entry_bridge=JavaScriptBridge.get_interface("__FLC_ENTRY_READONLY__")
 		# Publish readiness and its receipt together; never expose a bare entry flag.
 		_entry_bridge.publish(JSON.stringify(entry_snapshot()))
+		_observe_callback = JavaScriptBridge.create_callback(_observe_entry)
+		_entry_bridge.observe = _observe_callback
 		JavaScriptBridge.eval("delete window.__FLC_ENTRY_READONLY__",true)
+	set_process(false)
 
 # WebContent owns a separate opaque CanvasLayer. Stop drawing this chooser
 # beneath it, but leave processing and the read-only snapshot publisher alive.
@@ -194,25 +213,55 @@ func _sync_content_cover(blocking: bool) -> void:
 		if is_instance_valid(focused) and focused.is_visible_in_tree() and (current_focus == null or not current_focus.is_visible_in_tree()):
 			focused.grab_focus()
 
-func entry_snapshot()->Dictionary:
-	var controls:Array=[]
+func _invalidate_digest() -> void:
+	_digest_dirty = true
+
+func _entry_save_digest() -> String:
+	if State.SAVE_PATH == State._save_receipt_path and not State._save_receipt_digest.is_empty():
+		return State._save_receipt_digest
+	# Only an explicit observation checks the fallback file. There is no disk
+	# poll in _process; the receipt path needs no filesystem call at all.
+	var path := State.SAVE_PATH
+	var exists := FileAccess.file_exists(path)
+	var mtime := FileAccess.get_modified_time(path) if exists else -1
+	if _digest_dirty or path != _digest_path or mtime != _digest_mtime:
+		_digest = FileAccess.get_sha256(path) if exists else ""
+		_digest_path = path
+		_digest_mtime = mtime
+		_digest_dirty = false
+	return _digest
+
+func _snapshot_buttons() -> Array[Button]:
 	var entry_buttons: Array[Button] = [story_button,flc_button,campus_button,haidian_button,changping_button,preview_button]
 	entry_buttons.append_array(protagonist_buttons)
 	if not ReleaseContent.chapter_available(3): entry_buttons.append_array([restart_button,manage_button])
-	for button:Button in entry_buttons:
+	return entry_buttons
+
+func _read_controls() -> Array:
+	# Read live control rects on explicit snapshot observation (idle _process never calls this),
+	# so container layout shifts after _ready() or reload can never leave stale pre-layout rects.
+	var controls: Array = []
+	for button: Button in _snapshot_buttons():
 		if not is_instance_valid(button) or not button.is_visible_in_tree():continue
 		var rect:=button.get_global_rect()
 		controls.append({"name":str(button.name),"text":button.text,"type":"Button","disabled":button.disabled or opening,"pressed":button.button_pressed,"rect":{"x":rect.position.x,"y":rect.position.y,"width":rect.size.x,"height":rect.size.y}})
 	if not ReleaseContent.chapter_available(3) and detail.is_visible_in_tree():
 		var rect := detail.get_global_rect()
 		controls.append({"name":str(detail.name),"text":detail.text,"type":"Label","disabled":false,"rect":{"x":rect.position.x,"y":rect.position.y,"width":rect.size.x,"height":rect.size.y}})
+	return controls
+
+func entry_snapshot()->Dictionary:
 	var bounds:=get_viewport_rect()
-	return {"entry":true,"savePersistence":get_tree().root.get_meta("flc_exit_receipt",{}),"saveDigest":FileAccess.get_sha256(State.SAVE_PATH) if FileAccess.file_exists(State.SAVE_PATH) else "","engine":"Godot","sampleFrame":Engine.get_process_frames(),"visibleControls":controls,"viewport":{"x":bounds.position.x,"y":bounds.position.y,"width":bounds.size.x,"height":bounds.size.y},"content":WebContent.read_snapshot()}
-func _process(dt:float)->void:
-	if _entry_bridge==null:return
-	_entry_snapshot_left-=dt
-	if _entry_snapshot_left<=0:
-		_entry_snapshot_left=.1;_entry_bridge.publish(JSON.stringify(entry_snapshot()))
+	return {"entry":true,"savePersistence":get_tree().root.get_meta("flc_exit_receipt",{}).duplicate(true),"saveDigest":_entry_save_digest(),"engine":"Godot","sampleFrame":Engine.get_process_frames(),"visibleControls":_read_controls(),"viewport":{"x":bounds.position.x,"y":bounds.position.y,"width":bounds.size.x,"height":bounds.size.y},"content":WebContent.read_snapshot()}
+
+func _observe_entry(_args: Array) -> void:
+	# Explicit read-only bridge observation: zero work during idle playback,
+	# always fresh layout, CloudSaves state, and WebContent snapshot on query.
+	var snapshot := entry_snapshot()
+	if snapshot != _published_snapshot:
+		_entry_bridge.publish(JSON.stringify(snapshot))
+		_published_snapshot = snapshot
+
 func _exit_tree()->void:
 	if WebContent.blocking_changed.is_connected(_sync_content_cover):
 		WebContent.blocking_changed.disconnect(_sync_content_cover)
@@ -222,6 +271,8 @@ func _exit_tree()->void:
 		_content_cover_active = false
 	_focus_before_content_cover = null
 	if _entry_bridge!=null:
+		_entry_bridge.observe = null
+		_observe_callback = null
 		JavaScriptBridge.eval("if(window.__GODOT_755__?.snapshot?.().entry)delete window.__GODOT_755__",true)
 		_entry_bridge=null
 
@@ -495,7 +546,7 @@ func _sync_cloud_controls() -> void:
 	else:
 		story_button.text = "继续游客游戏" if CloudSaves.member_id.is_empty() else "继续游戏"
 	restart_button.disabled=not CloudSaves.ready_for_play;manage_button.disabled=not CloudSaves.ready_for_play
-	if is_instance_valid(flc_button):flc_button.disabled=CloudSaves.chapter_locked
+	if is_instance_valid(flc_button):flc_button.disabled=not CloudSaves.can_enter() or not State.save_compatibility_error.is_empty()
 
 func open_flc() -> void:
 	if not State.save_compatibility_error.is_empty(): return

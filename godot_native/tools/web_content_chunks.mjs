@@ -89,7 +89,7 @@ export function verifyContentChunks(directory, packs, { requireLargePacks = true
     packCount++;
   }
   const allowed = new Set(verifiedCompressedFiles.filter(file => file.startsWith('content/chunks/')));
-  if ([...allowed].some(file => !file.endsWith('.gz') || !declared.has(file.slice(0, -3)))) throw new Error('Compressed content companion has no original chunk');
+  if ([...allowed].some(file => !/\.(?:gz|br)$/.test(file) || !declared.has(file.slice(0, -3)))) throw new Error('Compressed content companion has no original chunk');
   const folder = path.join(directory, 'content/chunks');
   const actual = fs.existsSync(folder) ? fs.readdirSync(folder, { withFileTypes: true }).map(entry => {
     if (!entry.isFile() || entry.isSymbolicLink()) throw new Error(`Unexpected deferred content chunk entry: ${entry.name}`);

@@ -7,9 +7,10 @@ const LABEL_RECT = Rect2(165,48,173,217)
 const LABEL_PAPER = Color("f5ecd7")
 const LABEL_INK = Color("0e1b12")
 const CLUE_LINES = ["书包标签","高数教材 x1","水杯 x1　充电器 x1","半包纸 x1","姓名：未检测到","学号：未检测到","人格：加载失败"]
-# Process-local immutable paper resources; brightness never changes their pixels.
+# Process-local immutable paper and photo-source caches; brightness never changes source pixels.
 static var _paper_image_cache: Image
 static var _paper_texture_cache: ImageTexture
+static var _source_image_cache: Image
 var exposure: Dictionary = {}
 
 static func parameters(brightness: float, puzzle: Dictionary) -> Dictionary:
@@ -76,8 +77,10 @@ func configure(brightness: float, puzzle: Dictionary, reduced_motion: bool=false
 	scene.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	scene.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	scene.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var original := load(ART) as Texture2D
-	scene.texture = ImageTexture.create_from_image(toned_image(original.get_image(),exposure))
+	if _source_image_cache == null:
+		var original := load(ART) as Texture2D
+		_source_image_cache = original.get_image()
+	scene.texture = ImageTexture.create_from_image(toned_image(_source_image_cache,exposure))
 	add_child(scene)
 	var paper := Panel.new()
 	paper.name = "PhotoPaper"

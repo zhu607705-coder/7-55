@@ -84,7 +84,7 @@ function fixture(options = {}) {
       assert.ok(found, `Unexpected network URL: ${url}`);
       return response(found.id);
     },
-    ...(options.noCache ? {} : { caches: { open: async name => { assert.equal(name, '755-godot-content-v1');if(options.cacheOpenStalls)return new Promise(()=>{}); return store; } } }),
+    ...(options.noCache ? {} : { caches: { open: async name => { assert.equal(name, '755-godot-content-v1');cacheEvents.push(['open']);if(options.cacheOpenStalls)return new Promise(()=>{}); return store; } } }),
   };
   vm.runInNewContext(options.source||source, context, { filename, timeout: 1000 });
   const api = context.window.Godot755Content;
@@ -502,9 +502,12 @@ for (const size of [2097471, 6291775]) {
       const c=p.transportChunks.find(c=>url.endsWith(c.file));assert.ok(c);
       return new Response(bytes.subarray(c.offset,c.offset+c.bytes));
     };
-    const f=fixture({manifest:m,idb:true,stored,chunks,fetch});request(f.host,p.id);
+    const instrumented=source.replace('return host;', 'host.retainedBytesForTest=()=>[...records.values()].reduce((n,r)=>n+(r.buffer?.byteLength||0),0);return host;');
+    const f=fixture({source:instrumented,manifest:m,idb:true,stored,chunks,fetch});request(f.host,p.id);
     await until(()=>f.events.length===1,'durable pack mount');
+    check(`${size} bytes release ${release}: IDB-complete transport buffer released after MEMFS copy`,f.host.retainedBytesForTest()===0);
     await f.host.acknowledge(p.id,true,'');
+    if(p.transportChunks)check('Healthy chunked download never opens or queries CacheStorage',f.cacheEvents.length===0);
     check(`${size} bytes release ${release}: committed IDB pack has no duplicate whole cache`, stored.size===0);
     const offline=fixture({manifest:m,idb:true,stored,chunks,fetch:()=>{throw Error('offline');}});
     request(offline.host,p.id);await until(()=>offline.events.length===1,'offline IDB mount');
@@ -530,6 +533,12 @@ for(const failure of [{idbDenied:true},{idbAbortAfterWrites:0},{idbAbortAfterWri
     request(offline.host,p.id);await until(()=>offline.events.length===1,'offline whole-cache mount');
     check(`${size} bytes ${JSON.stringify(failure)}: fallback supports offline reload`,offline.copies[0]?.bytes.equals(Buffer.from(bytes)) && offline.requests.length===0);
     await offline.host.acknowledge(p.id,true,'');offline.host.dispose();f.host.dispose();
+    if(p.transportChunks) {
+      const reopened=fixture({manifest:m,idb:true,stored:f.stored,fetch:()=>{throw Error('offline');}});
+      request(reopened.host,p.id);await until(()=>reopened.events.length===1,'fallback after IDB recovers');
+      check('A fresh writable but empty IDB still reuses a previous whole-response fallback offline',reopened.copies[0]?.bytes.equals(Buffer.from(bytes)));
+      reopened.host.dispose();
+    }
   }
 }
 
@@ -572,11 +581,14 @@ for(const failure of [{idbDenied:true},{idbAbortAfterWrites:0},{idbAbortAfterWri
     // All chunk hashes remain correct. Only this negative control makes the
     // whole manifest inconsistent; the native-ACK case uses correct metadata.
     if(failure==='manifest'){pack.sha256='f'.repeat(64);pack.file=`content/${pack.id}-${pack.sha256.slice(0,16)}.pck`;}
+    const fallbackKey=`${origin}/.755-content-cache/${pack.sha256}.pck`;
+    if(failure==='native')previous.stored.set(fallbackKey,new Response(changed));
     const update=fixture({manifest:{...manifest,packs:[pack]},idb:true,chunks:previous.chunks,stored:previous.stored,fetch:fetchPack(pack,changed)});
     request(update.host,pack.id);await until(()=>update.events.length===1,`${failure} rejected update`);
     if(failure==='native') {
       check('A correct updated pack reuses shared chunks and reaches native verification',update.requests.length===1 && update.copies[0]?.bytes.equals(changed));
       await update.host.acknowledge(pack.id,false,'native mount rejected fixture');
+      check('Native rejection also retires a legacy whole-response fallback skipped by the IDB fast path',!previous.stored.has(fallbackKey));
     } else check('Inconsistent whole SHA rejects before any native copy',update.copies.length===0 && /Content digest differs/.test(update.events[0].error));
     check(`${failure}: pack rejection keeps every verified old-release chunk`,oldPack.transportChunks.every(chunk=>previous.chunks.has('chunk:'+chunk.sha256)));
     const offline=fixture({manifest:{...manifest,packs:[oldPack]},idb:true,chunks:previous.chunks,stored:previous.stored,fetch:()=>{throw Error('offline fixture');}});

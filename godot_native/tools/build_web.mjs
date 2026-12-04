@@ -9,8 +9,9 @@ import { createContentDelivery, verifyContentDelivery, fileSha256, CONTENT_PACK_
 import { campusPayloadIdentity, assertStoryOnlyPackEntries, assertTokenizedWebScripts, isFlcRuntimePath, FLC_REFERENCE_ART } from './web_story_content_policy.mjs';
 import { createBootChunks, verifyBootChunks } from './web_boot_chunks.mjs';
 import { applyWebAudioCompatibility, verifyWebAudioCompatibility } from './web_audio_compat.mjs';
-import { prepareWebCompression, verifyWebCompression } from './web_precompress.mjs';
+import { prepareWebCompression, verifyWebCompression, listVerifiedCompressedFiles } from './web_precompress.mjs';
 import { bootTypographySources, installBootTypography, verifyBootTypography } from './web_boot_typography.mjs';
+import { applyTextureImportTiers } from './apply_texture_import_tiers.mjs';
 import { startValidationProcess } from './managed_validation_process.mjs';
 
 // This builds the independent Godot project. The retained Vite/React build is
@@ -32,7 +33,7 @@ const monolithic = args.includes('--monolithic');
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const relative = file => path.relative(project, file).split(path.sep).join('/');
 const limits = { siteBytes: 950_000_000, packBytes: 800_000_000, wasmBytes: 70_000_000, deferredPackBytes: CONTENT_PACK_LIMIT };
-const deliveryTools = ['tools/web_button_material.mjs', 'tools/build_web.mjs', 'tools/managed_validation_process.mjs', 'tools/build_panorama_tiles.mjs', 'tools/convert_media.sh', 'tools/media_conversion_cache.cjs', 'tools/resource_import_cache.mjs', 'tools/plan_web_content.mjs', 'tools/partition_web_pack.mjs', 'tools/partition_web_pack.gd', 'tools/web_content_delivery.mjs', 'tools/web_prefetch_plan.json', 'tools/web_content_chunks.mjs', 'tools/web_content_packing.mjs', 'tools/web_story_content_policy.mjs', 'tools/web_boot_chunks.mjs', 'tools/web_audio_compat.mjs', 'tools/web_boot_typography.mjs', 'tools/web_precompress.mjs', 'tools/serve_web.mjs'];
+const deliveryTools = ['tools/web_button_material.mjs', 'tools/build_web.mjs', 'tools/managed_validation_process.mjs', 'tools/build_panorama_tiles.mjs', 'tools/apply_texture_import_tiers.mjs', 'tools/texture_import_tiers.json', 'tools/convert_media.sh', 'tools/media_conversion_cache.cjs', 'tools/resource_import_cache.mjs', 'tools/plan_web_content.mjs', 'tools/partition_web_pack.mjs', 'tools/partition_web_pack.gd', 'tools/web_content_delivery.mjs', 'tools/web_prefetch_plan.json', 'tools/web_content_chunks.mjs', 'tools/web_content_packing.mjs', 'tools/web_story_content_policy.mjs', 'tools/web_boot_chunks.mjs', 'tools/web_audio_compat.mjs', 'tools/web_boot_typography.mjs', 'tools/web_precompress.mjs', 'tools/serve_web.mjs'];
 const bootArtSource = 'web/boot_art/morning_room.webp';
 const bootArtPlaceholder = '__755_BOOT_ART_MORNING_ROOM__';
 const stagePreviewDirectory = 'liangzhu-trailer';
@@ -214,7 +215,7 @@ function validatePackEntries(entries, full = false) {
     const importedDigest = entry.path.match(/^\.godot\/imported\/.*-([0-9a-f]{32})\./)?.[1];
     if (excluded(entry.path) || webReferenceDigests.has(importedDigest)) throw new Error(`Non-production resource leaked into PCK: ${entry.path}`);
   }
-  const required = ['project.binary', 'scripts/entry.gd', 'scripts/main.gd', 'scripts/state.gd', 'scripts/developer_tools_policy.gd', 'scripts/release_content_policy.gd', 'scenes/entry.tscn', 'scenes/main.tscn', 'data/initial_state.json', 'data/native/prologue-interception.content.json', 'assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf.import', 'ui_assets/fonts/MorningNote-Regular.ttf.import', 'ui_assets/fonts/MorningNote-Medium.ttf.import', 'ui_assets/fonts/OFL.txt', 'ui_assets/fonts/MORNING_NOTE_OFL.txt', 'assets/rpg/fonts/licenses/FUSION_PIXEL_FONT_OFL.txt'];
+  const required = ['project.binary', 'scripts/entry.gd', 'scripts/main.gd', 'scripts/state.gd', 'scripts/developer_tools_policy.gd', 'scripts/release_content_policy.gd', 'scenes/entry.tscn', 'scenes/main.tscn', 'data/initial_state.json', 'data/native/prologue-interception.content.json', 'ui_assets/fonts/FusionPixel-CoreSubset.ttf.import', 'ui_assets/fonts/MorningNote-Regular.ttf.import', 'ui_assets/fonts/MorningNote-Medium.ttf.import', 'ui_assets/fonts/OFL.txt', 'ui_assets/fonts/MORNING_NOTE_OFL.txt', 'assets/rpg/fonts/licenses/FUSION_PIXEL_FONT_OFL.txt'];
   for (const name of required) if (!entries.some(entry => entry.path === name || entry.path === `${name}.remap`)) throw new Error(`Formal ${full ? 'full-export' : 'boot-core'} dependency absent from PCK: ${name}`);
 }
 function readPck(filename, full = false) {
@@ -249,7 +250,7 @@ let sourceBeforeExport;
 let bootChunks;
 let audioCompatibility;
 if (!verifyOnly) {
-  for (const required of ['assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf', 'data/source/items.config.json', 'assets/rpg/cinematics/chapter4-prologue/chapter35_to_chapter4_h3_transition.ogv', 'assets/rpg/cinematics/qizhen-rain-rescue/qizhen_rain_rescue_hailuo23_v01.ogv']) {
+  for (const required of ['ui_assets/fonts/FusionPixel-CoreSubset.ttf', 'assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf', 'data/source/items.config.json', 'assets/rpg/cinematics/chapter4-prologue/chapter35_to_chapter4_h3_transition.ogv', 'assets/rpg/cinematics/qizhen-rain-rescue/qizhen_rain_rescue_hailuo23_v01.ogv']) {
     if (!fs.existsSync(path.join(project, required))) throw new Error(`Build input missing: ${required}; run without --skip-prepare`);
   }
   if (output === root || output === project || !output.startsWith(path.join(project, 'exports') + path.sep)) throw new Error('Build output must be a dedicated directory inside godot_native/exports/');
@@ -260,6 +261,8 @@ if (!verifyOnly) {
     console.log(`Preserved previous build: ${backup}`);
   }
   fs.mkdirSync(output, { recursive: true });
+  const tierSummary = applyTextureImportTiers(project);
+  console.log('Texture import tiers:', JSON.stringify(tierSummary));
   if (!args.includes('--skip-import')) runGodot('import', ['--headless', '--path', project, '--editor', '--import']);
   sourceBeforeExport = sourceInventory().digest;
   runGodot('export', ['--headless', '--path', project, '--export-release', preset, path.join(output, 'index.html')]);
@@ -344,7 +347,7 @@ if (monolithic && streaming) throw new Error('--monolithic cannot verify a split
 if (!streaming && !monolithic) throw new Error('Production delivery requires content-manifest.json; use --monolithic only for an internal full-export intermediate');
 const previous = verifyOnly ? JSON.parse(fs.readFileSync(path.join(output, 'build-manifest.json'), 'utf8')) : null;
 const transportCompression = verifyWebCompression(output, verifyOnly ? previous.transportCompression : prepareWebCompression(output));
-const verifiedCompressedFiles = transportCompression?.files.map(file => file.file) ?? [];
+const verifiedCompressedFiles = listVerifiedCompressedFiles(transportCompression);
 const content = streaming ? verifyContentDelivery(output, { verifiedCompressedFiles }) : null;
 if (content && (content.manifest.packs.some(pack => pack.family.startsWith('campus_')) || content.manifest.backgroundOrder.some(family => family.startsWith('campus_')))) throw new Error('Story-only manifest includes research campus families');
 if (content) {
@@ -375,11 +378,13 @@ for (const file of stagePreviewFiles) {
   const hosted = files.find(row => row.path === relative);
   if (!hosted || hosted.sha256 !== fileSha256(path.join(project, 'web', relative))) throw new Error(`Stage preview differs from the source: ${relative}`);
 }
-const initialFiles = files.filter(file => !file.path.startsWith(stagePreviewDirectory + '/') && !file.path.endsWith('.gz') && !file.path.startsWith('content/') && file.path !== 'content-inventory.json' && (!boot || !['index.pck', 'index.wasm'].includes(file.path)));
+const initialFiles = files.filter(file => !file.path.startsWith(stagePreviewDirectory + '/') && !file.path.endsWith('.gz') && !file.path.endsWith('.br') && !file.path.startsWith('content/') && file.path !== 'content-inventory.json' && (!boot || !['index.pck', 'index.wasm'].includes(file.path)));
 const initialPayloadBytes = initialFiles.reduce((sum, file) => sum + file.bytes, 0);
 const gzipBySource = new Map((transportCompression?.files ?? []).map(file => [file.source, file]));
+const brotliBySource = new Map((transportCompression?.brotli?.files ?? []).map(file => [file.source, file]));
 const initialGzipPayloadBytes = initialFiles.reduce((sum, file) => sum + (gzipBySource.get(file.path)?.bytes ?? file.bytes), 0);
-const logicalPayloadBytes = siteBytes - (transportCompression?.bytes ?? 0) - (boot?.bytes ?? 0) - (content?.transportChunks.bytes ?? 0);
+const initialBrotliPayloadBytes = initialFiles.reduce((sum, file) => sum + (brotliBySource.get(file.path)?.bytes ?? gzipBySource.get(file.path)?.bytes ?? file.bytes), 0);
+const logicalPayloadBytes = siteBytes - (transportCompression?.bytes ?? 0) - (transportCompression?.brotli?.bytes ?? 0) - (boot?.bytes ?? 0) - (content?.transportChunks.bytes ?? 0);
 if (boot) for (const resource of Object.values(bootChunks.resources)) {
   const original = files.find(file => file.path === resource.file);
   if (!original || original.bytes !== resource.bytes || original.sha256 !== resource.sha256) throw new Error(`Static boot map differs from original build artifact: ${resource.file}`);
@@ -397,7 +402,7 @@ verifyAssetManifest(root);
 const source = sourceInventory();
 if (sourceBeforeExport && sourceBeforeExport !== source.digest) throw new Error('Source inputs changed during export/partition; freeze inputs and rebuild');
 if (verifyOnly) {
-  if (JSON.stringify(previous.transportCompression ?? null) !== JSON.stringify(transportCompression) || (transportCompression && previous.initialGzipPayloadBytes !== initialGzipPayloadBytes)) throw new Error('HTTP compression identity or initial transfer budget differs');
+  if (JSON.stringify(previous.transportCompression ?? null) !== JSON.stringify(transportCompression) || (transportCompression && previous.initialGzipPayloadBytes !== initialGzipPayloadBytes) || (transportCompression?.brotli && previous.initialBrotliPayloadBytes !== initialBrotliPayloadBytes)) throw new Error('HTTP compression identity or initial transfer budget differs');
   if (previous.engine !== version) throw new Error('Engine version differs from the pinned compatibility transform');
   const recordedPack = JSON.parse(fs.readFileSync(path.join(output, 'pack-inventory.json'), 'utf8'));
   const recordedSource = JSON.parse(fs.readFileSync(path.join(output, 'source-inputs.json'), 'utf8'));
@@ -419,7 +424,7 @@ if (verifyOnly) {
   if (previous.engineLoader?.file !== 'index.js' || previous.engineLoader?.sha256 !== engineLoaderSha256 || previous.engineLoader?.url !== engineLoaderUrl) throw new Error('Engine-loader version differs from its build provenance');
   if (content && (JSON.stringify(previous.fullPack) !== JSON.stringify(content.inventory.full) || previous.content?.inventorySha256 !== fileSha256(path.join(output, 'content-inventory.json')) || previous.content?.entryCount !== content.fullEntries.length)) throw new Error('Complete-export provenance differs from the verified content inventory');
   if (content?.manifest.packPolicy && JSON.stringify(previous.content?.transportChunks) !== JSON.stringify(content.transportChunks)) throw new Error('Deferred transport coverage differs from the build manifest');
-  console.log(JSON.stringify({ verified: true, output, originalSourceCommit: previous.sourceCommit, sourceInputSha256: source.digest, payloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, bootChunkFiles: boot?.files ?? 0, coreFiles: pack.count, fullFiles: content?.inventory.full.count ?? pack.count, deferredPacks: content?.manifest.packs.length ?? 0 }, null, 2));
+  console.log(JSON.stringify({ verified: true, output, originalSourceCommit: previous.sourceCommit, sourceInputSha256: source.digest, payloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, initialBrotliPayloadBytes, bootChunkFiles: boot?.files ?? 0, coreFiles: pack.count, fullFiles: content?.inventory.full.count ?? pack.count, deferredPacks: content?.manifest.packs.length ?? 0 }, null, 2));
   process.exit(0);
 }
 const commit = run('git', ['rev-parse', 'HEAD'], true);
@@ -431,7 +436,7 @@ const manifest = {
   builtAt: new Date().toISOString(), sourceCommit: commit, sourceTree: tree, sourceDirty: dirty.length !== 0,
   sourceChanges: dirty, sourceInputSha256: source.digest, sourceInputCount: source.inventory.length,
   excludedSourceFiles: source.excludedFiles.length, excludedSourceBytes: source.excludedFiles.reduce((sum, file) => sum + file.bytes, 0),
-  delivery: streaming ? 'chapter-content-packs' : 'internal-monolithic', totalPayloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, transportCompression, limits, files,
+  delivery: streaming ? 'chapter-content-packs' : 'internal-monolithic', totalPayloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, initialBrotliPayloadBytes, transportCompression, limits, files,
   contentLoader: { file: 'content-loader.js', sha256: contentLoaderSha256, url: contentLoaderUrl },
   playerAccount: { file: 'player-account.js', sha256: playerAccountSha256, url: playerAccountUrl },
   cloudSaves: { file: 'cloud-saves.js', sha256: cloudSavesSha256, url: cloudSavesUrl },
@@ -450,7 +455,7 @@ fs.writeFileSync(path.join(output, 'source-inputs.json'), JSON.stringify({ diges
 fs.writeFileSync(path.join(output, 'pack-inventory.json'), JSON.stringify(pack, null, 2) + '\n');
 fs.writeFileSync(path.join(output, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 fs.writeFileSync(path.join(output, '.nojekyll'), '');
-console.log(JSON.stringify({ output, sourceCommit: commit, sourceInputSha256: source.digest, payloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, bootChunkFiles: boot?.files ?? 0, coreFiles: pack.count, fullFiles: content?.inventory.full.count ?? pack.count, deferredPacks: content?.manifest.packs.length ?? 0, excludedSourceBytes: manifest.excludedSourceBytes }, null, 2));
+console.log(JSON.stringify({ output, sourceCommit: commit, sourceInputSha256: source.digest, payloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, initialBrotliPayloadBytes, bootChunkFiles: boot?.files ?? 0, coreFiles: pack.count, fullFiles: content?.inventory.full.count ?? pack.count, deferredPacks: content?.manifest.packs.length ?? 0, excludedSourceBytes: manifest.excludedSourceBytes }, null, 2));
 if (fixtureProcess) {
   const postprocessingFinishedAt = Date.now(), child = await fixtureProcess.completion;
   fs.writeFileSync(path.join(project, 'exports/verification/controller-fixture-process.json'), JSON.stringify({fixtureOverlapStartedAt, postprocessingFinishedAt, child, scope: 'Observed preparation overlap only; not browser acceptance.'}, null, 2)+'\n');

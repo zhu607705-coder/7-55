@@ -24,6 +24,7 @@ import { digest, newSessionToken } from "./tokens.js";
 import type { AuthingProvider } from "../auth/authing.js";
 import type { GameSaveStore } from "@755/database";
 import { registerGameSaves } from "../game-saves/routes.js";
+import { ReadMicroCache } from "../http/read-cache.js";
 interface CommunityOptions {
   authing?: AuthingProvider;
   operators?: string[];
@@ -31,6 +32,7 @@ interface CommunityOptions {
   publicOrigin: string;
   secureCookies: boolean;
   gameSaves?: GameSaveStore;
+  readCacheTtlMs?: number;
 }
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -55,6 +57,8 @@ export function registerCommunity(
   options: CommunityOptions,
 ) {
   const { store, publicOrigin, secureCookies } = options;
+  const publicReadCache = new ReadMicroCache(options.readCacheTtlMs ?? 0, 64);
+  const invalidatePublicReadCache = () => publicReadCache.invalidate();
   const cookieName = secureCookies ? "__Host-755_session" : "755_session";
   function token(request: FastifyRequest) {
     const cookies = (request.headers.cookie ?? "")
@@ -301,6 +305,7 @@ export function registerCommunity(
       const user = await writeMember(request, reply);
       const input = parse(profileSchema, request.body);
       await store.profile(user.id, input.nickname, input.chapterId);
+      invalidatePublicReadCache();
       viewers.delete(request);
       return sessionSchema.parse({ user: await viewer(request) });
     },
@@ -331,6 +336,7 @@ export function registerCommunity(
     async (request, reply) => {
       const user = await operator(request, reply);
       const id = await store.createOfficial(user.id, parse(createOfficialPostSchema, request.body));
+      invalidatePublicReadCache();
       reply.code(201);
       return ideaResponseSchema.parse({ idea: await store.get(id, user.id, true) });
     },
@@ -346,6 +352,7 @@ export function registerCommunity(
         user.id,
         parse(operatorUpdateSchema, request.body),
       );
+      invalidatePublicReadCache();
       return ideaResponseSchema.parse({
         idea: await store.get(id, user.id, true, true),
       });
@@ -367,6 +374,7 @@ export function registerCommunity(
         request.body,
       );
       await store.moderate(id, user.id, input.hidden, input.reason);
+      invalidatePublicReadCache();
       return { ok: true };
     },
   );
@@ -381,6 +389,7 @@ export function registerCommunity(
         user.id,
         parse(permissionSchema, request.body),
       );
+      invalidatePublicReadCache();
       return ideaResponseSchema.parse({ idea: await store.get(id, user.id) });
     },
   );
@@ -400,9 +409,15 @@ export function registerCommunity(
       ),
     );
   });
-  app.get("/api/v1/stats", async (request) =>
-    statsSchema.parse(await store.stats((await viewer(request))?.id)),
-  );
+  app.get("/api/v1/stats", async (request, reply) => {
+    const user = await viewer(request);
+    if (!user) {
+      return publicReadCache.sendJson("stats:guest", request, reply, async () =>
+        statsSchema.parse(await store.stats(undefined)),
+      );
+    }
+    return statsSchema.parse(await store.stats(user.id));
+  });
   app.get("/api/v1/ideas/:id/comments", async (request) => {
     const { id } = parse(idSchema, request.params);
     const { reveal, page } = parse(
@@ -434,6 +449,7 @@ export function registerCommunity(
       const { id } = parse(idSchema, request.params);
       const { body } = parse(createCommentSchema, request.body);
       const comment = await store.addComment(id, user.id, body);
+      invalidatePublicReadCache();
       reply.code(201);
       return commentResponseSchema.parse({ comment });
     },
@@ -448,12 +464,19 @@ export function registerCommunity(
         request.params,
       );
       await store.removeComment(id, commentId, user.id, user.isOperator);
+      invalidatePublicReadCache();
       return { ok: true };
     },
   );
-  app.get("/api/v1/ideas", async (request) => {
+  app.get("/api/v1/ideas", async (request, reply) => {
     const query = parse(ideaListQuerySchema, request.query);
     const user = query.mine ? await member(request) : await viewer(request);
+    if (!user && !query.mine) {
+      const cacheKey = `ideas:guest:${JSON.stringify(query)}`;
+      return publicReadCache.sendJson(cacheKey, request, reply, async () =>
+        ideaListSchema.parse(await store.list(query, null)),
+      );
+    }
     return ideaListSchema.parse(await store.list(query, user?.id ?? null));
   });
   app.get("/api/v1/ideas/:id", async (request) => {
@@ -477,6 +500,7 @@ export function registerCommunity(
     await limit(`publish-user:${user.id}`, 10, 3600, reply);
     const input = parse(createIdeaSchema, request.body);
     const id = await store.create(user.id, input);
+    invalidatePublicReadCache();
     reply.code(201);
     return ideaResponseSchema.parse({ idea: await store.get(id, user.id) });
   });
@@ -488,6 +512,7 @@ export function registerCommunity(
       const { id } = parse(idSchema, request.params);
       const input = parse(likeSchema, request.body);
       await store.react(id, user.id, input);
+      invalidatePublicReadCache();
       return ideaResponseSchema.parse({ idea: await store.get(id, user.id) });
     },
   );
@@ -499,6 +524,7 @@ export function registerCommunity(
       const { id } = parse(idSchema, request.params);
       const input = parse(ratingSchema, request.body);
       await store.react(id, user.id, input);
+      invalidatePublicReadCache();
       return ideaResponseSchema.parse({ idea: await store.get(id, user.id) });
     },
   );
@@ -509,6 +535,7 @@ export function registerCommunity(
       const user = await writeMember(request, reply);
       const { id } = parse(idSchema, request.params);
       await store.remove(id, user.id);
+      invalidatePublicReadCache();
       return { ok: true };
     },
   );

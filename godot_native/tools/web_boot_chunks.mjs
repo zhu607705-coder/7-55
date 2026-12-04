@@ -78,7 +78,7 @@ export function verifyBootChunks(directory, manifest, { verifiedCompressedFiles 
     if (offset !== resource.bytes || reassembled.digest('hex') !== resource.sha256) throw new Error(`Reassembled boot resource SHA-256/coverage differs: ${name}`);
   }
   const allowed = new Set(verifiedCompressedFiles.filter(file => file.startsWith('boot/')));
-  if ([...allowed].some(file => !file.endsWith('.gz') || !declared.has(file.slice(0, -3)))) throw new Error('Compressed boot companion has no original chunk');
+  if ([...allowed].some(file => !/\.(?:gz|br)$/.test(file) || !declared.has(file.slice(0, -3)))) throw new Error('Compressed boot companion has no original chunk');
   const actual = fs.readdirSync(path.join(directory, 'boot'), { withFileTypes: true }).map(item => {
     if (!item.isFile() || item.isSymbolicLink()) throw new Error(`Unexpected boot chunk entry: ${item.name}`);
     return `boot/${item.name}`;

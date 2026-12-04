@@ -236,9 +236,24 @@ func lake_world_stroke(world: Node,side: String,reverse: bool=false) -> Dictiona
 func lake_world_tick(world: Node,delta: float) -> Dictionary:
 	var owner:=lake_module()
 	if owner==null: return {}
-	var previous: Dictionary=d.duplicate(true)
-	var result: Dictionary=owner.world_tick(d,world,delta)
-	return _accept_result("c3_world_tick",previous,result) if not result.is_empty() else {}
+	# The simulation mutates only its live session on an empty tick. Keep the
+	# preimage of the two ordinary event fields, not the whole story tree.
+	var state := d
+	var lake_before: Dictionary = state.qizhenLake.duplicate()
+	var checkpoint_before: Variant = state.rpgCheckpoint
+	var previous: Dictionary
+	if state.qizhenLake.phase == "swan_chase":
+		# complete_live_escape also replaces scalar fields in these branches.
+		# Its nested values are replaced, never mutated in place.
+		previous = state.duplicate()
+		for key: String in ["native","ui","items","chapterThreeInterlude"]:
+			previous[key] = state[key].duplicate()
+	var result: Dictionary = owner.world_tick(state,world,delta)
+	if result.is_empty(): return {}
+	if previous.is_empty(): previous = state.duplicate()
+	previous.qizhenLake = lake_before
+	previous.rpgCheckpoint = checkpoint_before
+	return _accept_result("c3_world_tick",previous.duplicate(true),result)
 
 func source_app(page: String) -> String:
 	return game_architecture().get_system("Chapters").source_app(page)

@@ -56,7 +56,9 @@ location ^~ /7-55/releases/ {
     gzip_min_length 1024;
     gzip_types text/javascript application/json application/wasm text/css image/svg+xml;
     # Requires nginx's http_gzip_static_module. Build receipts validate every
-    # precompressed sibling; a missing .gz transparently serves the original.
+    # precompressed sibling (.gz and .br); missing sidecars transparently serve the original.
+    # If ngx_brotli is compiled in, uncomment the next line to prefer static Brotli:
+    # brotli_static on;
     gzip_static on;
 
     location ~ /\. { return 404; }

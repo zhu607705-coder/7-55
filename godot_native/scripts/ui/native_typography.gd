@@ -3,7 +3,8 @@ extends RefCounted
 ## Source grids, coverage and derivative licenses are recorded with the fonts.
 const BODY_PATH := "res://ui_assets/fonts/MorningNote-Regular.ttf"
 const DISPLAY_PATH := "res://ui_assets/fonts/MorningNote-Medium.ttf"
-const SYMBOL_PATH := "res://assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf"
+const SYMBOL_PATH := "res://ui_assets/fonts/FusionPixel-CoreSubset.ttf"
+const LEGACY_SYMBOL_PATH := "res://assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf"
 static var _body: FontVariation
 static var _display: FontVariation
 static var _symbols: FontFile
@@ -18,7 +19,9 @@ static func _pixel_file(path: String) -> FontFile:
 	return file
 
 static func _symbol_fallback_font() -> Font:
-	if _symbols == null:_symbols=_pixel_file(SYMBOL_PATH)
+	if _symbols == null:
+		var resolved := SYMBOL_PATH if ResourceLoader.exists(SYMBOL_PATH) else LEGACY_SYMBOL_PATH
+		_symbols=_pixel_file(resolved)
 	return _symbols
 
 static func body_font() -> FontVariation:

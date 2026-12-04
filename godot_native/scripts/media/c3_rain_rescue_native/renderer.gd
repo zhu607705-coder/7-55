@@ -8,7 +8,7 @@ const ZOOM: float=1.90
 const ORIGIN:=Vector2(480,278)-Vector2(790,568)*ZOOM
 const ASSET_ROOT: String="res://assets/native/qizhen_rain_rescue/"
 const REQUIRED_ASSETS: Array[String]=[
-	"font.ttf","lake_rain.png","kayak_hull.svg","kayak_upturned.svg",
+	"lake_rain.png","kayak_hull.svg","kayak_upturned.svg",
 	"player_down.png","player_side.png","officer.png",
 	"generated/officer_reach_up_right_v03.png","generated/rescue_pose_atlas_v01.png",
 	"generated/rescue_pose_atlas_v02.png","generated/atlas_regions.json","generated/rescue_pose_atlas_v02.json"

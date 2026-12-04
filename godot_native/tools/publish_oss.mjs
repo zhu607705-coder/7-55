@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { extname, resolve } from 'node:path';
 import { setTimeout as waitForRetry } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { gunzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 const publicFamilies = new Set([
@@ -57,13 +57,20 @@ export async function verifyRelease(directory, commit) {
     assert(files.has(path), `Missing ${path}`);
   }
   const compressed = new Map();
+  const brotliSidecars = new Set();
   for (const { source, file } of build.transportCompression.files) {
     assert(file === source + '.gz' && files.has(source) && files.has(file), 'Invalid gzip mapping');
     const unpacked = gunzipSync(await readFile(resolve(directory, file)));
     assert.equal(digest(unpacked), files.get(source).sha256, `Gzip bytes differ: ${source}`);
     compressed.set(source, file);
   }
-  return { directory, files, compressed };
+  for (const { source, file } of build.transportCompression.brotli?.files ?? []) {
+    assert(file === source + '.br' && files.has(source) && files.has(file), 'Invalid brotli mapping');
+    const unpacked = brotliDecompressSync(await readFile(resolve(directory, file)));
+    assert.equal(digest(unpacked), files.get(source).sha256, `Brotli bytes differ: ${source}`);
+    brotliSidecars.add(file);
+  }
+  return { directory, files, compressed, brotliSidecars };
 }
 
 const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
@@ -123,8 +130,12 @@ export async function publish(client, release, origin, version, runNumber, readP
   const rootHtml = html.replace('<link rel="manifest" href="game-app.json">', '<link rel="manifest" href="game-app-root.json">');
   const entry = Buffer.from(rootHtml.replace(head, (tag) => `${tag}\n  <base href="/${prefix}">`));
 
-  const paths = [...release.files.keys(), 'build-manifest.json'];
-  const uploadConcurrency = 4;
+  // The gzip bytes already travel under the original key with Content-Encoding.
+  // Keep both .gz and .br sidecars in the validated artifact, not as redundant public keys.
+  const sidecars = new Set([...release.compressed.values(), ...(release.brotliSidecars ?? [])]);
+  const paths = [...release.files.keys()].filter((path) => !sidecars.has(path));
+  paths.push('build-manifest.json');
+  const uploadConcurrency = 12;
   for (let start = 0; start < paths.length; start += uploadConcurrency) {
     await Promise.all(paths.slice(start, start + uploadConcurrency).map(async (path) => {
       const transport = release.compressed.get(path);

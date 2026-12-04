@@ -3,6 +3,18 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    mem_limit: ${DB_MEM_LIMIT:-768m}
+    mem_reservation: ${DB_MEM_RESERVATION:-384m}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=192MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
     environment:
       POSTGRES_USER: platform
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a random URL-safe database password}
@@ -29,7 +41,10 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     restart: unless-stopped
+    mem_limit: ${APP_MEM_LIMIT:-512m}
+    mem_reservation: ${APP_MEM_RESERVATION:-256m}
     environment:
+      NODE_OPTIONS: ${APP_NODE_OPTIONS:---max-old-space-size=384}
       DATABASE_URL: postgresql://platform:${POSTGRES_PASSWORD}@db:5432/platform
       PUBLIC_ORIGIN: https://${DOMAIN:?Set your domain name}
       TRUST_PROXY: '1'
@@ -49,6 +64,8 @@ services:
   gateway:
     image: caddy:2-alpine
     restart: unless-stopped
+    mem_limit: ${GATEWAY_MEM_LIMIT:-192m}
+    mem_reservation: ${GATEWAY_MEM_RESERVATION:-64m}
     environment:
       DOMAIN: ${DOMAIN}
     ports:

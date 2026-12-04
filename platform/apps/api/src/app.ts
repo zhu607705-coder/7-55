@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import { access, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import Fastify from "fastify";
+import Fastify, { type FastifyReply } from "fastify";
 import fastifyStatic from "@fastify/static";
 import { forumConfigSchema, healthSchema, readinessSchema, type ApiError, type ForumConfig } from "@755/contracts";
 import {
@@ -31,6 +31,15 @@ interface AppOptions {
   publicOrigin?: string;
   secureCookies?: boolean;
   trustProxy?: false | 1;
+  readCacheTtlMs?: number;
+}
+
+function cacheStaticFiles(root: string, fingerprinted: RegExp) {
+  return (reply: FastifyReply, filename: string) => {
+    const file = relative(root, filename).split(sep).join("/");
+    const immutable = !/\.(?:html|json)$/i.test(file) && fingerprinted.test(file);
+    reply.header("Cache-Control", immutable ? "public, max-age=31536000, immutable" : "no-cache");
+  };
 }
 
 export async function buildApp(options: AppOptions) {
@@ -126,7 +135,7 @@ export async function buildApp(options: AppOptions) {
     }
     return readinessSchema.parse({ status: "ready" });
   });
-  registerCatalog(app, options.catalog);
+  registerCatalog(app, options.catalog, options.readCacheTtlMs ?? 0);
   app.get("/api/v1/auth/config", async () => ({
     provider: "authing",
     configured: Boolean(options.authing),
@@ -150,6 +159,7 @@ export async function buildApp(options: AppOptions) {
       authing: options.authing,
       operators: options.operators,
       gameSaves: options.gameSaves,
+      readCacheTtlMs: options.readCacheTtlMs ?? 0,
     });
 
   if (options.serveWeb) {
@@ -158,7 +168,8 @@ export async function buildApp(options: AppOptions) {
     await app.register(fastifyStatic, {
       root,
       index: ["index.html"],
-      maxAge: 0,
+      cacheControl: false,
+      setHeaders: cacheStaticFiles(root, /^assets\/[^/]+-[A-Za-z0-9_-]{8}\.[^/]+$/),
     });
   }
   if (options.gameExportDir) {
@@ -166,7 +177,13 @@ export async function buildApp(options: AppOptions) {
     const manifest = JSON.parse(await readFile(resolve(root, "build-manifest.json"), "utf8"));
     if (!manifest.cloudSaves) throw new Error("A verified game export with cloud saves is required.");
     await access(resolve(root, "index.html"));
-    await app.register(fastifyStatic, { root, prefix: "/game/", decorateReply: !options.serveWeb, maxAge: 0 });
+    await app.register(fastifyStatic, {
+      root,
+      prefix: "/game/",
+      decorateReply: !options.serveWeb,
+      cacheControl: false,
+      setHeaders: cacheStaticFiles(root, /^(?:boot\/[^/]+-[a-f0-9]{16}\.bin|content\/[^/]+-[a-f0-9]{16}\.pck|content\/chunks\/[^/]+-[a-f0-9]{16}\.bin)$/),
+    });
     app.get("/game", (_request, reply) => reply.redirect("/game/"));
   }
   // Missing APIs and missing assets must never receive an HTML fallback.

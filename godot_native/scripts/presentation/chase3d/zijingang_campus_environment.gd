@@ -3,12 +3,19 @@ extends Node3D
 ## The authored755m corridor is compressed scenery, not a surveyed campus route.
 ## All geometry is presentation-only. The original model owns all collisions.
 const Batch=preload("res://scripts/presentation/chase3d/campus_mesh_batch.gd")
+const FIRST_CHUNK: int=-1
+const LAST_CHUNK: int=21
 const CHUNK_LENGTH: float=40
 const ROAD_HALF_WIDTH: float=5.55
 const WORLD_PER_METER: float=1.05
 const GOAL: float=755
 const LEAVES: Array[String]=["2D443E","49634A","72865C"]
 var chunks: Dictionary={}
+var inactive_chunks: Dictionary={}
+var fixture_meshes: Dictionary={}
+var fixture_material: StandardMaterial3D
+var active_first: int=-2
+var active_last: int=-2
 var material_cache: Dictionary={}
 var landmarks: Node3D
 const MODULE_PATH: String="res://assets/native_755/ride/rodin/"
@@ -46,13 +53,30 @@ func build_transition(stage: String) -> Node3D:
 	return node
 
 func update_distance(distance: float,ahead: float=115) -> void:
-	var first: int=maxi(-1,floori((distance*WORLD_PER_METER-40)/CHUNK_LENGTH))
-	var last: int=mini(21,ceili((distance*WORLD_PER_METER+ahead)/CHUNK_LENGTH))
+	var first: int=maxi(FIRST_CHUNK,floori((distance*WORLD_PER_METER-40)/CHUNK_LENGTH))
+	var last: int=mini(LAST_CHUNK,ceili((distance*WORLD_PER_METER+ahead)/CHUNK_LENGTH))
+	# This authored corridor has just 23 possible chunks. Pay the first-build
+	# cost at entry; crossings, jumps and retries only change visibility.
+	if chunks.is_empty() and inactive_chunks.is_empty():
+		for index: int in range(FIRST_CHUNK,LAST_CHUNK+1):
+			var chunk:=build_chunk(index)
+			chunk.hide()
+			add_child(chunk)
+			inactive_chunks[index]=chunk
+	if first==active_first and last==active_last:return
+	active_first=first
+	active_last=last
+	for index: int in chunks.keys():
+		if index<first or index>last:
+			chunks[index].hide()
+			inactive_chunks[index]=chunks[index]
+			chunks.erase(index)
 	for index: int in range(first,last+1):
 		if chunks.has(index):continue
-		var chunk: Node3D=build_chunk(index);add_child(chunk);chunks[index]=chunk
-	for index: int in chunks.keys():
-		if index<first or index>last:chunks[index].queue_free();chunks.erase(index)
+		var chunk: Node3D=inactive_chunks[index]
+		chunk.show()
+		chunks[index]=chunk
+		inactive_chunks.erase(index)
 	if landmarks==null:
 		var b:=Batch.new();b.materials=material_cache
 		_forecourt(b,Vector3(-16,.06,-16),18)
@@ -63,12 +87,91 @@ func update_distance(distance: float,ahead: float=115) -> void:
 		_module(landmarks,"campus_glass_canopy",Vector3(-24,0,-16),PI/2,1.5)
 		_module(landmarks,"campus_theater_foyer",Vector3(0,0,-824))
 
+# Each fixture previously emitted one surface per palette entry in every
+# chunk. Bake the same opaque colors and normals into one reusable ArrayMesh.
+func _place(parent: Node3D,key: String,at: Vector3,yaw: float,make_geometry: Callable) -> void:
+	if not fixture_meshes.has(key):
+		var batch:=Batch.new()
+		make_geometry.call(batch)
+		var vertices:=PackedVector3Array()
+		var normals:=PackedVector3Array()
+		var colors:=PackedColorArray()
+		for hex: String in batch.surfaces:
+			var arrays: Array=batch.surfaces[hex].commit_to_arrays()
+			var tint:=PackedColorArray()
+			tint.resize(arrays[Mesh.ARRAY_VERTEX].size())
+			tint.fill(Color(hex))
+			colors.append_array(tint)
+			vertices.append_array(arrays[Mesh.ARRAY_VERTEX])
+			normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+		var arrays: Array=[]
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX]=vertices
+		arrays[Mesh.ARRAY_NORMAL]=normals
+		arrays[Mesh.ARRAY_COLOR]=colors
+		if fixture_material==null:
+			fixture_material=StandardMaterial3D.new()
+			fixture_material.vertex_color_use_as_albedo=true
+			fixture_material.vertex_color_is_srgb=true
+			fixture_material.roughness=.94
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		mesh.surface_set_material(0,fixture_material)
+		mesh.set_meta("palette_colors",batch.surfaces.keys())
+		fixture_meshes[key]=mesh
+	var instance:=MeshInstance3D.new()
+	instance.mesh=fixture_meshes[key]
+	instance.position=at
+	instance.rotation.y=yaw
+	parent.add_child(instance)
+	parent.set_meta("triangles",int(parent.get_meta("triangles",0))+instance.mesh.surface_get_array_len(0)/3)
+
 func build_chunk(index: int) -> Node3D:
-	var b:=Batch.new();b.materials=material_cache
-	var z: float=-index*CHUNK_LENGTH;var distance: float=-z/WORLD_PER_METER
+	var node:=Node3D.new()
+	node.name="ZijingangChunk_%d"%index
+	node.position.z=-index*CHUNK_LENGTH
+	var distance: float=-node.position.z/WORLD_PER_METER
 	var waterside: bool=distance>=110 and distance<377
 	var works: bool=distance>=377 and distance<566
 	var arrival: bool=distance>=566
+	var road_key: String="water" if waterside else ("works" if works else ("arrival" if arrival else "road"))
+	_place(node,road_key,Vector3.ZERO,0,func(b):_road(b,waterside,works,arrival))
+	for side: int in [-1,1]:
+		_place(node,"lamp",Vector3(side*6.15,.08,-2),PI if side==-1 else 0,
+				func(b):_lamp(b,Vector3.ZERO,1))
+		if works and side==1:continue
+		_place(node,"bench",Vector3(side*8.55,.1,8),PI if side==-1 else 0,
+				func(b):_bench(b,Vector3.ZERO,1))
+		for n: int in range(3):
+			var seed: int=index*13+n
+			var variant: int=posmod(seed,4)
+			var willow: bool=waterside and side==-1
+			_place(node,("willow" if willow else "tree")+str(variant),
+					Vector3(side*(11.5 if arrival else 10.7),0,14-n*14),-(seed-variant)*.37,
+					func(b):_tree(b,Vector3.ZERO,variant,willow))
+	if index in [0,4,16]:
+		_place(node,"shelter",Vector3(11.7,0,7),0,func(b):_cycle_shelter(b,Vector3.ZERO))
+	if not works and index in [1,3,6,8,15,17]:
+		var side: int=1 if index%2 else -1
+		if _has_module("campus_glass_canopy"):
+			_module(node,"campus_glass_canopy",Vector3(side*24,0,0),-side*PI/2,1.5)
+		else:
+			_place(node,"facade"+str(index),Vector3.ZERO,0,func(b):_teaching_facade(b,Vector3(side*24,0,0),index))
+	if waterside and index%2==0 and _has_module("campus_willow_verge"):
+		_place(node,"willow_leaves",Vector3(-12.1,6.1,4.1),-index*.3,
+				func(b):_willow_leaves(b,Vector3.ZERO,0))
+		_module(node,"campus_willow_verge",Vector3(-12.1,0,5),PI/2)
+	var palette: Dictionary={}
+	for fixture in node.get_children():
+		if fixture is MeshInstance3D and fixture.mesh.has_meta("palette_colors"):
+			for color: String in fixture.mesh.get_meta("palette_colors"):palette[color]=true
+	node.set_meta("palette_surfaces",palette.size())
+	node.set_meta("distance_start",(index*40-20)/WORLD_PER_METER)
+	node.set_meta("distance_end",(index*40+20)/WORLD_PER_METER)
+	return node
+
+func _road(b: RefCounted,waterside: bool,works: bool,arrival: bool) -> void:
+	var z: float=0
 	b.box("72865C",Vector3(0,-.19,z),Vector3(110,.18,40))
 	b.box("526B7A",Vector3(0,-.065,z),Vector3(11.1,.09,40))
 	for side: int in [-1,1]:
@@ -82,14 +185,9 @@ func build_chunk(index: int) -> Node3D:
 			if seam%5==0:
 				b.box("344452",Vector3(side*5.46,.005,at),Vector3(.22,.018,.6))
 				for slot: int in range(5):b.box("7993A1",Vector3(side*5.46,.016,at-.23+slot*.11),Vector3(.2,.009,.024))
-		for n: int in range(3):
-			var tree_z: float=z+14-n*14
-			if not (works and side==1):_tree(b,Vector3(side*(11.5 if arrival else 10.7),0,tree_z),index*13+n,waterside and side==-1)
-		_lamp(b,Vector3(side*6.15,.08,z-2),side)
 		if not (works and side==1):
 			b.box("766E63",Vector3(side*9.6,.28,z-10),Vector3(.66,.56,6))
 			b.box("49634A",Vector3(side*9.6,.72,z-10),Vector3(.95,.48,6.2))
-			_bench(b,Vector3(side*8.55,.1,z+8),side)
 	for n: int in range(5):
 		for x: float in [-1.675,1.675]:b.box("E8E0C8",Vector3(x,-.011,z+17-n*8),Vector3(.1,.008,3.2))
 	if waterside:
@@ -102,7 +200,6 @@ func build_chunk(index: int) -> Node3D:
 		for n: int in range(20):
 			b.pole("C5C1A9",Vector3(-13.2,0,z+19-n*2),Vector3(-13.2,.9,z+19-n*2),.045)
 			b.box("83A7B6",Vector3(-18-posmod(n,5)*3,-.348,z+18-n*2),Vector3(1.6,.006,.07))
-		if index%2==0 and _has_module("campus_willow_verge"):_willow_leaves(b,Vector3(-12.1,6.1,z+4.1),index)
 	if arrival:
 		# Paved theater approach and darker planting bases read from riding height.
 		for side: int in [-1,1]:
@@ -111,18 +208,6 @@ func build_chunk(index: int) -> Node3D:
 				b.box("766E63",Vector3(side*11.5,.34,z+at),Vector3(2.8,.60,3.3))
 				b.box("C5C1A9",Vector3(side*11.5,.64,z+at),Vector3(2.93,.11,3.43))
 	if works:_construction(b,z)
-	elif index in [1,3,6,8,15,17] and not _has_module("campus_glass_canopy"):
-		_teaching_facade(b,Vector3(24 if index%2 else -24,0,z),index)
-	if index in [0,4,16]:_cycle_shelter(b,Vector3(11.7,0,z+7))
-	var node: Node3D=b.finish("ZijingangChunk_%d"%index)
-	if not works and index in [1,3,6,8,15,17]:
-		var side: int=1 if index%2 else -1
-		_module(node,"campus_glass_canopy",Vector3(side*24,0,z),-side*PI/2,1.5)
-	if waterside and index%2==0:
-		_module(node,"campus_willow_verge",Vector3(-12.1,0,z+5),PI/2)
-	node.set_meta("distance_start",(index*40-20)/WORLD_PER_METER)
-	node.set_meta("distance_end",(index*40+20)/WORLD_PER_METER)
-	return node
 
 func _forecourt(b: RefCounted,center: Vector3,width: float) -> void:
 	b.box("A39B87",center,Vector3(width,.09,16))
