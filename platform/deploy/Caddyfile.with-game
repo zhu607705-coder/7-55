@@ -4,7 +4,21 @@
     redir /game /game/ 308
     handle_path /game/* {
         root * /srv/game
-        file_server
+        @sidecar path *.br *.gz
+        respond @sidecar 404
+
+        header Cache-Control "no-cache"
+        @fingerprinted path_regexp game_fingerprint "^/(boot/[^/]+-[a-f0-9]{16}[.]bin|content/[^/]+-[a-f0-9]{16}[.]pck|content/chunks/[^/]+-[a-f0-9]{16}[.]bin)$"
+        header @fingerprinted {
+            Cache-Control "public, max-age=31536000, immutable"
+            match status 2xx 304
+        }
+        @wasm path_regexp game_wasm "^/boot/index-wasm-[0-9]{4}-[a-f0-9]{16}[.]bin$"
+        header @wasm Content-Type application/wasm
+
+        file_server {
+            precompressed br gzip
+        }
     }
     handle {
         reverse_proxy app:3001

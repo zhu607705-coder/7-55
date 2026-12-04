@@ -24,12 +24,22 @@ try {
   const sources=new Map([[chunk,raw],['index.wasm',raw],['index.js',Buffer.from('const test = "read original bytes";\n'.repeat(1800))],['index.html',Buffer.from('<!doctype html><title>Fixture</title>')],['content/chunks/sample-0001-'+sha(raw).slice(0,16)+'.bin',raw],['content/sample-'+sha(raw).slice(0,16)+'.pck',raw],['content/noise.pck',crypto.randomBytes(65536)],['movie.ogv',crypto.randomBytes(1024)]]);
   for(const [file,bytes] of sources){fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),bytes);}
   const receipt=prepareWebCompression(root);
+  check(receipt.schema==='755-http-gzip-v1'&&receipt.encoding==='gzip'&&receipt.level===9,'Current build uses gzip level 9 with the v1 receipt');
   check(receipt.files.length===5,'Only meaningfully smaller eligible formats receive gzip siblings');
   check(receipt.savedBytes>raw.length*3,'Significant original payload reduction');
   check(verifyWebCompression(root,receipt).bytes===receipt.bytes,'Exact receipt verifies');
   for(const [file,bytes] of sources)check(fs.readFileSync(path.join(root,file)).equals(bytes),'Original unchanged: '+file);
   reject(()=>prepareWebCompression(root),'Existing immutable compressed build must not be overwritten');
   const sidecar=receipt.files[0];const sidecarPath=path.join(root,sidecar.file);const valid=fs.readFileSync(sidecarPath);
+  check(valid.equals(zlib.gzipSync(fs.readFileSync(path.join(root,sidecar.source)),{level:9})),'Actual sidecar bytes use gzip level 9');
+  reject(()=>verifyWebCompression(root,{...receipt,level:1}),'Unknown receipt levels remain invalid');
+  const legacyRoot=fs.mkdtempSync(path.join(root,'legacy-'));
+  const legacyGzip=zlib.gzipSync(raw,{level:6});
+  fs.writeFileSync(path.join(legacyRoot,'index.wasm'),raw);
+  fs.writeFileSync(path.join(legacyRoot,'index.wasm.gz'),legacyGzip);
+  const legacyReceipt={...receipt,level:6,files:[{source:'index.wasm',file:'index.wasm.gz',sourceBytes:raw.length,sourceSha256:sha(raw),bytes:legacyGzip.length,sha256:sha(legacyGzip)}],bytes:legacyGzip.length,sourceBytes:raw.length,savedBytes:raw.length-legacyGzip.length};
+  check(verifyWebCompression(legacyRoot,legacyReceipt).level===6,'Retained level-6 receipts stay valid without repacking');
+  fs.rmSync(legacyRoot,{recursive:true});
   fs.writeFileSync(sidecarPath,Buffer.from('corrupt'));reject(()=>verifyWebCompression(root,receipt),'Corrupt gzip rejected');fs.writeFileSync(sidecarPath,valid);
   fs.writeFileSync(path.join(root,'unregistered.gz'),valid);reject(()=>verifyWebCompression(root,receipt),'Unregistered sidecar rejected');fs.unlinkSync(path.join(root,'unregistered.gz'));
   const duplicate=structuredClone(receipt);duplicate.files.push(duplicate.files[0]);reject(()=>verifyWebCompression(root,duplicate),'Duplicate source receipt rejected');
@@ -38,7 +48,12 @@ try {
   reject(()=>verifyWebCompression(root,null),'Unregistered compression cannot be served as legacy');
   const manifest={files:[...sources].map(([file,bytes])=>({path:file,bytes:bytes.length,sha256:sha(bytes)})),transportCompression:receipt};
   fs.writeFileSync(path.join(root,'build-manifest.json'),JSON.stringify(manifest));
-  server=createWebServer({directory:root});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;
+  server=createWebServer({directory:root});
+  await new Promise((resolve,reject)=>{
+    server.once('error',reject);
+    server.listen(0,'127.0.0.1',()=>{server.off('error',reject);resolve();});
+  });
+  const port=server.address().port;
   const gz=await request(port,'/'+chunk,{'Accept-Encoding':'gzip, br'});
   check(gz.status===200&&gz.headers['content-encoding']==='gzip','HTTP gzip negotiation');
   check(gz.headers.vary==='Accept-Encoding'&&gz.headers['content-type']==='application/wasm','WASM chunks expose correct MIME and Vary');
@@ -79,4 +94,4 @@ try {
   fs.symlinkSync(os.tmpdir(),path.join(root,'escape'));const escaped=await request(port,'/escape/no-such-file');check(escaped.status===404,'Symlink path cannot expose outside root');fs.unlinkSync(path.join(root,'escape'));
   const post=await request(port,'/',{},'POST');check(post.status===405&&post.headers.allow==='GET, HEAD','Read-only HTTP methods');
   console.log(JSON.stringify({passed:true,checks,receiptFiles:receipt.files.length,sourceBytes:receipt.sourceBytes,gzipBytes:receipt.bytes,savedBytes:receipt.savedBytes,transport:'real HTTP on an ephemeral loopback port; raw gzip decoded and compared'},null,2));
-} finally {if(server)await new Promise(resolve=>server.close(resolve));fs.rmSync(root,{recursive:true,force:true});}
+} finally {if(server?.listening)await new Promise(resolve=>server.close(resolve));fs.rmSync(root,{recursive:true,force:true});}

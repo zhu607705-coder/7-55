@@ -8,9 +8,9 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { publish, verifyRelease } from '../tools/publish_oss.mjs';
 
 const commit = 'a'.repeat(40);
-const origin = 'https://755.zjuxlab.com';
+const origin = 'https://oss.example.test';
 
-async function fixture(t, family = 'chapter2') {
+async function fixture(t, family = 'chapter2', extraFiles = 0) {
   const directory = await mkdtemp(join(tmpdir(), '755-oss-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const app = JSON.parse(await readFile(new URL('../web/game-app.json', import.meta.url), 'utf8'));
@@ -22,7 +22,9 @@ async function fixture(t, family = 'chapter2') {
     'index.wasm': Buffer.from('web assembly'),
     'index.pck': Buffer.from('main pack'),
     'content-manifest.json': Buffer.from(JSON.stringify({ publicChapterLimit: 2, packs: [{ family }] })),
+    'download.gz': gzipSync('a standalone gzip download'),
   };
+  for (let index = 0; index < extraFiles; index++) files[`asset-${index}.txt`] = Buffer.from(String(index));
   files['index.wasm.gz'] = gzipSync(files['index.wasm']);
   const records = [];
   for (const [path, data] of Object.entries(files)) {
@@ -39,14 +41,18 @@ async function fixture(t, family = 'chapter2') {
 
 function bucket() {
   const objects = new Map();
+  const puts = [];
   return {
     objects,
+    puts,
     async head(path) {
       if (!objects.has(path)) throw Object.assign(new Error('Missing object'), { status: 404 });
       return { res: { headers: objects.get(path).headers } };
     },
     async put(path, source, { headers, timeout }) {
-      objects.set(path, { bytes: Buffer.isBuffer(source) ? source : await readFile(source), headers, timeout });
+      const bytes = Buffer.isBuffer(source) ? source : await readFile(source);
+      puts.push({ path, bytes: bytes.length });
+      objects.set(path, { bytes, headers, timeout });
     },
     async read(url) {
       const path = new URL(url).pathname.slice(1) || 'index.html';
@@ -62,8 +68,14 @@ test('verifies a public artifact and refuses later chapters, dirty bytes and unl
   assert.equal((await verifyRelease(directory, commit)).compressed.get('index.wasm'), 'index.wasm.gz');
   await assert.rejects(verifyRelease(await fixture(t, 'chapter3'), commit), /unpublished chapter/);
   await assert.rejects(verifyRelease(directory, 'b'.repeat(40)), /workflow commit/);
-  await writeFile(join(directory, 'internal-data.json'), '{}');
+  await writeFile(join(directory, 'index.wasm.br'), 'unregistered Brotli sidecar');
   await assert.rejects(verifyRelease(directory, commit), /Unexpected files/);
+  await rm(join(directory, 'index.wasm.br'));
+  const sidecar = join(directory, 'index.wasm.gz');
+  const originalGzip = await readFile(sidecar);
+  await writeFile(sidecar, 'broken');
+  await assert.rejects(verifyRelease(directory, commit), /Artifact bytes differ: index\.wasm\.gz/);
+  await writeFile(sidecar, originalGzip);
   await writeFile(join(directory, 'index.wasm'), 'different');
   await assert.rejects(verifyRelease(directory, commit), /Artifact bytes differ/);
 });
@@ -73,6 +85,23 @@ test('serves gzip with the original MIME type and promotes only after assets mat
   const oss = bucket();
   const version = commit + '-8-1';
   const result = await publish(oss, release, origin, version, 8, oss.read);
+  const logicalPaths = ['game-app.json', 'game-app-root.json', 'index.html', 'index.js', 'index.wasm',
+    'index.pck', 'content-manifest.json', 'download.gz', 'build-manifest.json'];
+  for (const path of logicalPaths) {
+    const key = result.prefix + path;
+    assert.deepEqual(await oss.read(origin + '/' + key), await readFile(join(release.directory, path)));
+    assert.equal(oss.objects.get(key).headers['Content-Encoding'], path === 'index.wasm' ? 'gzip' : undefined);
+  }
+  assert.equal(oss.objects.get(result.prefix + 'download.gz').headers['Content-Type'], 'application/gzip');
+  assert.deepEqual(oss.puts.map(({ path }) => path).sort(), [...logicalPaths.map(path => result.prefix + path), 'index.html'].sort());
+  assert.equal(result.count, logicalPaths.length);
+  const previousPutCount = release.files.size + 2; // build manifest and promoted root
+  const uploadedBytes = oss.puts.reduce((sum, put) => sum + put.bytes, 0);
+  const redundantBytes = release.files.get('index.wasm.gz').bytes;
+  const previousBytes = uploadedBytes + redundantBytes;
+  assert.equal(previousPutCount - oss.puts.length, 1);
+  assert(!oss.objects.has(result.prefix + 'index.wasm.gz'));
+  t.diagnostic(`PUTs: ${previousPutCount} → ${oss.puts.length} (${(100 / previousPutCount).toFixed(2)}% fewer); payload: ${previousBytes} → ${uploadedBytes} bytes (${redundantBytes} saved)`);
   const wasm = oss.objects.get(result.prefix + 'index.wasm');
   assert.equal(wasm.headers['Content-Encoding'], 'gzip');
   assert.equal(wasm.headers['Content-Type'], 'application/wasm');
@@ -96,6 +125,21 @@ test('serves gzip with the original MIME type and promotes only after assets mat
   await assert.rejects(publish(oss, release, origin, commit + '-9-1', 9, async () => Buffer.from('bad')),
     /Public OSS bytes differ/);
   assert.deepEqual(oss.objects.get('index.html').bytes, home);
+});
+
+test('uploads up to 12 release objects at once before promoting the root', async (t) => {
+  const release = await verifyRelease(await fixture(t, 'chapter2', 16), commit);
+  const oss = bucket();
+  const originalPut = oss.put;
+  let active = 0, peak = 0;
+  oss.put = async (path, source, options) => {
+    active++;
+    peak = Math.max(peak, active);
+    try { await originalPut(path, source, options); }
+    finally { active--; }
+  };
+  await publish(oss, release, origin, commit + '-8-2', 8, oss.read);
+  assert.equal(peak, 12);
 });
 
 test('retries a timed-out PUT with identical bytes and verifies public assets before promotion', async (t) => {

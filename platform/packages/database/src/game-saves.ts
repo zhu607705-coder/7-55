@@ -27,7 +27,8 @@ export function validateSaveBundle(bundle: GameSaveBundle) {
   }
   if (new Set(bundle.assets).size !== bundle.assets.length || required.size !== bundle.assets.length || bundle.assets.some(sha => !required.has(sha))) throw invalid("照片清单与存档不一致。");
   if (bundle.summary.chapter !== envelope.state.native?.chapter) throw invalid("章节摘要与存档不一致。");
-  return { sourceVersion: envelope.sourceVersion as number, digest: hash(JSON.stringify(bundle)), bytes: Buffer.byteLength(JSON.stringify(bundle)) };
+  const serialized = Buffer.from(JSON.stringify(bundle), "utf8");
+  return { sourceVersion: envelope.sourceVersion as number, digest: hash(serialized), bytes: serialized.byteLength };
 }
 export function validateSaveImage(sha: string, data: Buffer) {
   if (data.length < 33 || data.length > SAVE_LIMITS.image || hash(data) !== sha ||

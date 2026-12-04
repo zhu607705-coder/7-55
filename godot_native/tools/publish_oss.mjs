@@ -123,8 +123,12 @@ export async function publish(client, release, origin, version, runNumber, readP
   const rootHtml = html.replace('<link rel="manifest" href="game-app.json">', '<link rel="manifest" href="game-app-root.json">');
   const entry = Buffer.from(rootHtml.replace(head, (tag) => `${tag}\n  <base href="/${prefix}">`));
 
-  const paths = [...release.files.keys(), 'build-manifest.json'];
-  const uploadConcurrency = 4;
+  // The gzip bytes already travel under the original key with Content-Encoding.
+  // Keep the sidecars in the validated artifact, not as redundant public keys.
+  const sidecars = new Set(release.compressed.values());
+  const paths = [...release.files.keys()].filter((path) => !sidecars.has(path));
+  paths.push('build-manifest.json');
+  const uploadConcurrency = 12;
   for (let start = 0; start < paths.length; start += uploadConcurrency) {
     await Promise.all(paths.slice(start, start + uploadConcurrency).map(async (path) => {
       const transport = release.compressed.get(path);

@@ -73,13 +73,20 @@ test("production serves built web files without swallowing missing APIs", async 
   const index = await app.inject("/");
   assert.equal(index.statusCode, 200);
   assert.match(index.body, /共创平台/);
+  assert.equal(index.headers["cache-control"], "no-cache");
   assert.match(
     index.headers["content-security-policy"],
     /frame-ancestors 'none'/,
   );
   assert.match(index.headers["content-security-policy"], /object-src 'none'/);
   const asset = index.body.match(/src="([^\"]+\.js)"/)[1];
-  assert.equal((await app.inject(asset)).statusCode, 200);
+  const css = index.body.match(/href="([^\"]+\.css)"/)[1];
+  for (const url of [asset, css]) {
+    const result = await app.inject(url);
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.headers["cache-control"], "public, max-age=31536000, immutable");
+  }
+  assert.equal((await app.inject("/fonts/fusion-pixel.woff2")).headers["cache-control"], "no-cache");
   assert.equal((await app.inject("/api/missing")).statusCode, 404);
 });
 
@@ -173,19 +180,45 @@ test("Authing configuration is optional as a unit, secrets stay server-side and 
 });
 
 test("optional local game files keep exact routing and game-specific engine policy", async (t) => {
-  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { mkdir, mkdtemp, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const directory = await mkdtemp(join(tmpdir(), "755-game-routing-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   await writeFile(join(directory, "build-manifest.json"), JSON.stringify({ cloudSaves: { file: "cloud-saves.js" } }));
   await writeFile(join(directory, "index.html"), "routing fixture only");
+  const fingerprinted = [
+    "boot/index-wasm-0001-1234567890abcdef.bin",
+    "content/story-1234567890abcdef.pck",
+    "content/chunks/story-0001-1234567890abcdef.bin",
+  ];
+  const mutable = ["index.pck", "boot/bootstrap.bin", "content/chunks/story-1234567890abcdef.json"];
+  for (const path of ["boot", "content/chunks"]) await mkdir(join(directory, path), { recursive: true });
+  for (const path of [...fingerprinted, ...mutable]) await writeFile(join(directory, path), "routing fixture");
   const app = await buildApp({ serveWeb: true, gameExportDir: directory,
     catalog: { listPublicChapters: async () => [] }, checkReady: async () => {} });
   t.after(() => app.close());
   assert.equal((await app.inject("/game")).statusCode, 302);
   const game = await app.inject("/game/");
   assert.equal(game.body, "routing fixture only");
+  assert.equal(game.headers["cache-control"], "no-cache");
+  for (const path of ["index.html", "build-manifest.json", ...mutable]) {
+    const result = await app.inject("/game/" + path);
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.headers["cache-control"], "no-cache");
+  }
+  for (const path of fingerprinted) {
+    const url = "/game/" + path;
+    const result = await app.inject(url);
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.headers["cache-control"], "public, max-age=31536000, immutable");
+    const cached = await app.inject({ url, headers: { "if-none-match": result.headers.etag } });
+    assert.equal(cached.statusCode, 304);
+    assert.equal(cached.headers["cache-control"], result.headers["cache-control"]);
+  }
+  const missingChunk = await app.inject("/game/boot/missing-1234567890abcdef.bin");
+  assert.equal(missingChunk.statusCode, 404);
+  assert.equal(missingChunk.headers["cache-control"], undefined);
   assert.match(game.headers["content-security-policy"], /'unsafe-eval'/);
   assert.doesNotMatch((await app.inject("/")).headers["content-security-policy"], /'unsafe-eval'/);
   assert.equal((await app.inject("/game/missing.pck")).statusCode, 404);

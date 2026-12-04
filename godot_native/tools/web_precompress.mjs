@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 
 const schema = '755-http-gzip-v1';
+const gzipLevel = 9;
+const legacyGzipLevel = 6;
 const excluded = new Set(['build-manifest.json', 'source-inputs.json', 'pack-inventory.json']);
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const eligible = file => !excluded.has(file) && /\.(?:wasm|pck|js|json)$/.test(file) || /^(?:boot|content\/chunks)\/[^/]+\.bin$/.test(file);
@@ -22,8 +24,8 @@ function safe(root, file) {
   if(!real.startsWith(root+path.sep)||real!==full||!fs.lstatSync(full).isFile()) throw Error('Compression file escaped root');
   return full;
 }
-function receipt(files) {
-  return {schema,encoding:'gzip',level:6,minSavingsBytes:4096,minSavingsRatio:0.1,files,
+function receipt(files, level) {
+  return {schema,encoding:'gzip',level,minSavingsBytes:4096,minSavingsRatio:0.1,files,
     bytes:files.reduce((sum,f)=>sum+f.bytes,0),sourceBytes:files.reduce((sum,f)=>sum+f.sourceBytes,0),
     savedBytes:files.reduce((sum,f)=>sum+f.sourceBytes-f.bytes,0)};
 }
@@ -34,13 +36,13 @@ export function prepareWebCompression(directory) {
   for(const source of candidates.filter(eligible)) {
     const input=fs.readFileSync(safe(root,source));
     if(input.length<8192) continue;
-    const compressed=zlib.gzipSync(input,{level:6});
+    const compressed=zlib.gzipSync(input,{level:gzipLevel});
     if(input.length-compressed.length<4096||compressed.length>input.length*0.9) continue;
     const file=source+'.gz';
     fs.writeFileSync(path.join(root,file),compressed,{flag:'wx'});
     files.push({source,file,sourceBytes:input.length,sourceSha256:hash(input),bytes:compressed.length,sha256:hash(compressed)});
   }
-  return receipt(files);
+  return receipt(files,gzipLevel);
 }
 export function verifyWebCompression(directory, expected) {
   const root=fs.realpathSync(directory), actualFiles=walk(root).filter(file=>file.endsWith('.gz')).sort();
@@ -48,7 +50,7 @@ export function verifyWebCompression(directory, expected) {
     if(actualFiles.length) throw Error('Unregistered gzip files');
     return null;
   }
-  if(expected.schema!==schema||expected.encoding!=='gzip'||!Array.isArray(expected.files)||expected.files.length>2000) throw Error('Invalid compression receipt');
+  if(expected.schema!==schema||expected.encoding!=='gzip'||![legacyGzipLevel,gzipLevel].includes(expected.level)||!Array.isArray(expected.files)||expected.files.length>2000) throw Error('Invalid compression receipt');
   const seen=new Set();
   for(const file of expected.files) {
     if(!eligible(file.source)||file.file!==file.source+'.gz'||seen.has(file.source)||!Number.isSafeInteger(file.sourceBytes)||file.sourceBytes<8192||!Number.isSafeInteger(file.bytes)||file.bytes<1||!/^[a-f0-9]{64}$/.test(file.sourceSha256)||!/^[a-f0-9]{64}$/.test(file.sha256)) throw Error('Invalid compressed file identity');
@@ -60,7 +62,8 @@ export function verifyWebCompression(directory, expected) {
     if(!restored.equals(input)) throw Error('Compressed payload does not restore its original: '+file.source);
   }
   if(JSON.stringify(actualFiles)!==JSON.stringify(expected.files.map(file=>file.file).sort())) throw Error('Missing or unexpected gzip file');
-  const canonical=receipt(expected.files);
+  // A retained level-6 build still has the same transport format and integrity checks.
+  const canonical=receipt(expected.files,expected.level);
   if(JSON.stringify(canonical)!==JSON.stringify(expected)) throw Error('Compression totals or policy differ');
   return canonical;
 }
