@@ -1,0 +1,13 @@
+{
+  "schema": "755-fusion-pixel-subset-v1",
+  "source": "src/assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf",
+  "sourceSha256": "a6122b69f7ba5d0951a259954fcac8bf8dcb03779bccfeabada457f945b3ae08",
+  "sourceBytes": 5897176,
+  "license": "assets/rpg/fonts/licenses/FUSION_PIXEL_FONT_OFL.txt",
+  "output": "godot_native/ui_assets/fonts/FusionPixel-CoreSubset.ttf",
+  "outputSha256": "9f4ce8284f5e72c03961669d78bd7bf2158495f06c815c663c9811b684bc6899",
+  "outputBytes": 888752,
+  "savedBytes": 5008424,
+  "codepointCount": 5132,
+  "policy": "All authored game characters + ASCII/Latin-1/punctuation/arrows/math/box/geometric/UI symbols + full GB2312 Level-1 (3,755 Hanzi)"
+}

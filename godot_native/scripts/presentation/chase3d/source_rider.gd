@@ -4,6 +4,18 @@ var asset_directory: String="res://assets/"
 var asset_prefix: String="rider"
 const CampusHuman=preload("res://scripts/presentation/chase3d/campus_human_rig.gd")
 const CampusPelican=preload("res://scripts/presentation/chase3d/campus_pelican_rig.gd")
+# Byte-identical pedestrian bone pose tables share one canonical packed binary
+# and one process-local PackedFloat32Array instead of shipping 9 duplicate copies.
+const BONE_POSE_ALIASES: Dictionary={
+	"ped_ped_4":"ped_ped_3","ped_ped_8":"ped_ped_3","ped_ped_10":"ped_ped_3","ped_ped_13":"ped_ped_3","ped_ped_16":"ped_ped_3",
+	"ped_ped_2":"ped_ped_1","ped_ped_11":"ped_ped_1","ped_ped_14":"ped_ped_1","ped_ped_17":"ped_ped_1",
+}
+static var _bone_pose_cache: Dictionary={}
+static func bone_pose_path(directory: String,prefix: String) -> String:
+	var canonical: String=str(BONE_POSE_ALIASES.get(prefix,prefix))
+	var aliased: String=directory+canonical+"_bone_poses.bin"
+	if canonical!=prefix and FileAccess.file_exists(aliased): return aliased
+	return directory+prefix+"_bone_poses.bin"
 var pelican_enabled: bool=true
 var refined_human_enabled: bool=true
 var human_asset_path: String=CampusHuman.GENERATED_ASSET_PATH
@@ -21,7 +33,10 @@ var last_phase: float=INF
 
 func _ready() -> void:
 	manifest=JSON.parse_string(FileAccess.get_file_as_string(asset_directory+asset_prefix+"_pose_manifest.json"))
-	bone_data=FileAccess.get_file_as_bytes(asset_directory+asset_prefix+"_bone_poses.bin").to_float32_array()
+	var pose_path: String=bone_pose_path(asset_directory,asset_prefix)
+	if not _bone_pose_cache.has(pose_path):
+		_bone_pose_cache[pose_path]=FileAccess.get_file_as_bytes(pose_path).to_float32_array()
+	bone_data=_bone_pose_cache[pose_path]
 	local_data=FileAccess.get_file_as_bytes(asset_directory+asset_prefix+"_local_poses.bin").to_float32_array()
 	visual=load(asset_directory+asset_prefix+"_geometry.scn").instantiate();add_child(visual)
 	_register(visual)

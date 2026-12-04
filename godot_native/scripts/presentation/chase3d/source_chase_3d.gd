@@ -110,7 +110,9 @@ func _preflight() -> bool:
 	for entry: Dictionary in manifest.world_chunks:required.append(entry.asset+".scn")
 	for entry: Dictionary in manifest.pedestrians:
 		if not entry.has("asset"):_fail("Missing original3D actor binding: "+str(entry.id));return false
-		for suffix: String in ["_geometry.scn","_pose_manifest.json","_bone_poses.bin","_local_poses.bin"]:required.append(entry.asset+suffix)
+		for suffix: String in ["_geometry.scn","_pose_manifest.json","_local_poses.bin"]:required.append(entry.asset+suffix)
+		var pose_path: String=Rider.bone_pose_path(asset_directory,str(entry.asset))
+		if not FileAccess.file_exists(pose_path):_fail("Missing original3D asset: "+pose_path);return false
 	for path: String in required:
 		if not FileAccess.file_exists(asset_directory+path):_fail("Missing original3D asset: "+asset_directory+path);return false
 	return true

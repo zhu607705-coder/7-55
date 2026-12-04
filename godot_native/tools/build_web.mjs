@@ -213,7 +213,7 @@ function validatePackEntries(entries, full = false) {
     const importedDigest = entry.path.match(/^\.godot\/imported\/.*-([0-9a-f]{32})\./)?.[1];
     if (excluded(entry.path) || webReferenceDigests.has(importedDigest)) throw new Error(`Non-production resource leaked into PCK: ${entry.path}`);
   }
-  const required = ['project.binary', 'scripts/entry.gd', 'scripts/main.gd', 'scripts/state.gd', 'scripts/developer_tools_policy.gd', 'scripts/release_content_policy.gd', 'scenes/entry.tscn', 'scenes/main.tscn', 'data/initial_state.json', 'data/native/prologue-interception.content.json', 'assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf.import', 'ui_assets/fonts/MorningNote-Regular.ttf.import', 'ui_assets/fonts/MorningNote-Medium.ttf.import', 'ui_assets/fonts/OFL.txt', 'ui_assets/fonts/MORNING_NOTE_OFL.txt', 'assets/rpg/fonts/licenses/FUSION_PIXEL_FONT_OFL.txt'];
+  const required = ['project.binary', 'scripts/entry.gd', 'scripts/main.gd', 'scripts/state.gd', 'scripts/developer_tools_policy.gd', 'scripts/release_content_policy.gd', 'scenes/entry.tscn', 'scenes/main.tscn', 'data/initial_state.json', 'data/native/prologue-interception.content.json', 'ui_assets/fonts/FusionPixel-CoreSubset.ttf.import', 'ui_assets/fonts/MorningNote-Regular.ttf.import', 'ui_assets/fonts/MorningNote-Medium.ttf.import', 'ui_assets/fonts/OFL.txt', 'ui_assets/fonts/MORNING_NOTE_OFL.txt', 'assets/rpg/fonts/licenses/FUSION_PIXEL_FONT_OFL.txt'];
   for (const name of required) if (!entries.some(entry => entry.path === name || entry.path === `${name}.remap`)) throw new Error(`Formal ${full ? 'full-export' : 'boot-core'} dependency absent from PCK: ${name}`);
 }
 function readPck(filename, full = false) {
@@ -248,7 +248,7 @@ let sourceBeforeExport;
 let bootChunks;
 let audioCompatibility;
 if (!verifyOnly) {
-  for (const required of ['assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf', 'data/source/items.config.json', 'assets/rpg/cinematics/chapter4-prologue/chapter35_to_chapter4_h3_transition.ogv', 'assets/rpg/cinematics/qizhen-rain-rescue/qizhen_rain_rescue_hailuo23_v01.ogv']) {
+  for (const required of ['ui_assets/fonts/FusionPixel-CoreSubset.ttf', 'assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf', 'data/source/items.config.json', 'assets/rpg/cinematics/chapter4-prologue/chapter35_to_chapter4_h3_transition.ogv', 'assets/rpg/cinematics/qizhen-rain-rescue/qizhen_rain_rescue_hailuo23_v01.ogv']) {
     if (!fs.existsSync(path.join(project, required))) throw new Error(`Build input missing: ${required}; run without --skip-prepare`);
   }
   if (output === root || output === project || !output.startsWith(path.join(project, 'exports') + path.sep)) throw new Error('Build output must be a dedicated directory inside godot_native/exports/');

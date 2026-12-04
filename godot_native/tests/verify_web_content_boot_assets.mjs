@@ -19,7 +19,7 @@ const required = [
   'ui_assets/fonts/MorningNote-Regular.ttf',
   'ui_assets/fonts/MorningNote-Medium.ttf',
   'ui_assets/fonts/OFL.txt','ui_assets/fonts/MORNING_NOTE_OFL.txt',
-  'assets/rpg/fonts/fusion_pixel_12px_proportional_zh_hans.ttf',
+  'ui_assets/fonts/FusionPixel-CoreSubset.ttf',
   'assets/rpg/fonts/licenses/FUSION_PIXEL_FONT_OFL.txt',
   'assets/rpg/npcs/finale/finale_npc_manifest.json',
 ];
