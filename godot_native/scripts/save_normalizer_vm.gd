@@ -154,7 +154,7 @@ func _property(target: Variant, property: Variant, optional: bool = false) -> Va
 			return target[index] if index >= 0 and index < target.size() else undefined
 		if key in ["map","filter","find","some","every","forEach","includes","indexOf","slice","push"]: return Builtin.new("array." + key, target)
 	if target is String:
-		if key == "length": return target.length()
+		if key == "length": return target.to_utf16_buffer().size() >> 1 # JavaScript counts UTF-16 code units.
 		if key in ["trim","includes"]: return Builtin.new("string." + key, target)
 	if target is SetValue and key == "size": return target.entries.size()
 	if target is SetValue and key in ["has","add","delete"]: return Builtin.new("set." + key, target)

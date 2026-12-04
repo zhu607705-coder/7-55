@@ -2,6 +2,7 @@ extends SceneTree
 ## Isolated source-domain and real primary/backup regression. Requires State's
 ## production SaveDomainGuard hook; missing hook is an explicit failing test.
 const Guard=preload("res://scripts/save_domain_guard.gd")
+const Normalizer=preload("res://scripts/save_normalizer_vm.gd")
 const Migration=preload("res://scripts/save_migration.gd")
 var checks:=0
 var failures:=0
@@ -23,6 +24,8 @@ func corrupt(path: String,value: Variant,label: String="") -> void:
  check(not guard.validate(invalid),"reject "+path+" "+label)
  check(JSON.stringify(invalid)==before,"validation never mutates "+path)
 func run() -> void:
+ var normalizer := Normalizer.new()
+ check(normalizer._property("甲🙂", "length") == 3, "save normalizer counts supplementary characters as two JavaScript UTF-16 units")
  if not load("res://tests/native_test_isolation.gd").is_isolated_save():
   push_error("Refusing domain persistence tests outside isolated /tmp HOME/XDG_DATA_HOME."); quit(2); return
  state=root.get_node("State")
