@@ -439,7 +439,19 @@ for (const [file, acceptance, budget] of WORKFLOWS) test(`${file}: helper fixtur
   const commands = text.match(/^\s+node scripts\/(?:test|ensure)-ci-media-tools\.mjs\s*$/gm)?.map(line => line.trim());
   const parallelPreparation = ['godot-native-ci.yml', 'deploy-pages.yml'].includes(file);
   if (parallelPreparation) {
-    assert.deepEqual(commands, ['node scripts/test-ci-media-tools.mjs']);
+    const fixtureCommand = 'node scripts/test-ci-media-tools.mjs';
+    const installCommand = 'node scripts/ensure-ci-media-tools.mjs';
+    if (file === 'godot-native-ci.yml') {
+      assert.deepEqual(commands, [fixtureCommand, installCommand]);
+      const runtime = text.split('  runtime:\n')[1].split('  graphics:\n')[0];
+      assert(runtime.includes(installCommand), 'second installer belongs only to a native consumer');
+      assert.match(runtime, /--plan --shard '[^']+' > "\$RUNNER_TEMP\/native-shard-plan\.json"/);
+      assert(runtime.includes('any(.stages[]; .id == "Pixel art audit exit status")'));
+      assert.match(runtime, /if \[\[ "\$needs_decoder" == true \]\]; then\s+node scripts\/ensure-ci-media-tools\.mjs\s+fi/);
+      assert(runtime.indexOf(installCommand) < runtime.indexOf('validate_native.mjs --shard'), 'decoder is ready before the audit runs');
+    } else {
+      assert.deepEqual(commands, [fixtureCommand]);
+    }
     const helper = readFileSync(new URL('../godot_native/tools/prepare_import_media.mjs', import.meta.url), 'utf8');
     assert.match(text, /node godot_native\/tools\/prepare_import_media\.mjs --install-media/);
     assert(helper.includes("path.join(root,'scripts/ensure-ci-media-tools.mjs')"));
