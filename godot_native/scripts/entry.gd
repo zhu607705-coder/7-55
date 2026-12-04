@@ -18,20 +18,14 @@ const FOLDED_SCENE := "res://scenes/chapter4_folded_chase_preview.tscn"
 const ENDLESS_SCENE := "res://scenes/chapter4_endless_stair_preview.tscn"
 const TREE_PILOT_SCENE := "res://campuses/buct_pilots/chaoyang/scenes/promenade.tscn"
 var _entry_bridge:JavaScriptObject
-var _entry_snapshot_left:=0.0
 var _observe_callback: JavaScriptObject
 var _published_snapshot: Dictionary = {}
-var _controls_dirty := true
-var _controls_snapshot: Array = []
 var _digest_path := ""
 var _digest_mtime := -1
 var _digest_dirty := true
 var _digest := ""
 var flc_button: Button
-var opening := false:
-	set(value):
-		opening = value
-		_controls_dirty = true
+var opening := false
 var previews_open := false
 var closing_preview := false
 var preview_instance: Node
@@ -148,7 +142,7 @@ func _ready() -> void:
 		community_note=Label.new();community_note.text="分享经历 · 反馈卡点 · 看制作进展"
 		community_note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;community_note.add_theme_color_override("font_color",UiMaterial.WOOD);content.add_child(community_note)
 	flc_button=_button("未来学习中心 · 自由探索",open_flc);flc_button.name="OpenFutureLearningCenter";flc_button.set_meta("tactile_paper_ink",true);content.add_child(flc_button)
-	if OS.has_feature("web"): flc_button.disabled=CloudSaves.chapter_locked
+	if OS.has_feature("web"): flc_button.disabled=not CloudSaves.can_enter()
 	if not State.save_compatibility_error.is_empty():
 		story_button.disabled=true;flc_button.disabled=true
 		detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -179,25 +173,13 @@ func _ready() -> void:
 	State.snapshot_saved.connect(_invalidate_digest)
 	State.changed.connect(_invalidate_digest)
 	CloudSaves.status_changed.connect(_invalidate_digest)
-	for button: Button in _snapshot_buttons():
-		if is_instance_valid(button):
-			button.item_rect_changed.connect(_invalidate_controls)
-			button.visibility_changed.connect(_invalidate_controls)
-			button.toggled.connect(func(_pressed: bool): _invalidate_controls())
-	card.item_rect_changed.connect(_invalidate_controls)
-	content.item_rect_changed.connect(_invalidate_controls)
-	detail.item_rect_changed.connect(_invalidate_controls)
-	detail.visibility_changed.connect(_invalidate_controls)
-	content_scroll.get_v_scroll_bar().value_changed.connect(func(_value: float): _invalidate_controls())
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("""(()=>{
-			let data='{}', observed=-1;
-			const bridge={frame:-1, observe:null, publish:raw=>{data=raw}};
+			let data='{}';
+			const bridge={observe:null, publish:raw=>{data=raw}};
 			Object.defineProperty(window,'__GODOT_755__',{configurable:true,value:Object.freeze({snapshot:()=>{
-				if(bridge.observe && observed!==bridge.frame){bridge.observe();observed=bridge.frame;}
-				const value=JSON.parse(data);
-				if(bridge.frame>=0)value.sampleFrame=bridge.frame;
-				return value;
+				if(bridge.observe){bridge.observe();}
+				return JSON.parse(data);
 			}})});
 			window.__FLC_ENTRY_READONLY__=bridge;
 		})()""",true)
@@ -207,6 +189,7 @@ func _ready() -> void:
 		_observe_callback = JavaScriptBridge.create_callback(_observe_entry)
 		_entry_bridge.observe = _observe_callback
 		JavaScriptBridge.eval("delete window.__FLC_ENTRY_READONLY__",true)
+	set_process(false)
 
 # WebContent owns a separate opaque CanvasLayer. Stop drawing this chooser
 # beneath it, but leave processing and the read-only snapshot publisher alive.
@@ -248,9 +231,6 @@ func _entry_save_digest() -> String:
 		_digest_dirty = false
 	return _digest
 
-func _invalidate_controls() -> void:
-	_controls_dirty = true
-
 func _snapshot_buttons() -> Array[Button]:
 	var entry_buttons: Array[Button] = [story_button,flc_button,campus_button,haidian_button,changping_button,preview_button]
 	entry_buttons.append_array(protagonist_buttons)
@@ -258,7 +238,8 @@ func _snapshot_buttons() -> Array[Button]:
 	return entry_buttons
 
 func _read_controls() -> Array:
-	if not _controls_dirty: return _controls_snapshot
+	# Read live control rects on explicit snapshot observation (idle _process never calls this),
+	# so container layout shifts after _ready() or reload can never leave stale pre-layout rects.
 	var controls: Array = []
 	for button: Button in _snapshot_buttons():
 		if not is_instance_valid(button) or not button.is_visible_in_tree():continue
@@ -267,30 +248,19 @@ func _read_controls() -> Array:
 	if not ReleaseContent.chapter_available(3) and detail.is_visible_in_tree():
 		var rect := detail.get_global_rect()
 		controls.append({"name":str(detail.name),"text":detail.text,"type":"Label","disabled":false,"rect":{"x":rect.position.x,"y":rect.position.y,"width":rect.size.x,"height":rect.size.y}})
-	_controls_snapshot = controls
-	_controls_dirty = false
 	return controls
 
 func entry_snapshot()->Dictionary:
 	var bounds:=get_viewport_rect()
-	return {"entry":true,"savePersistence":get_tree().root.get_meta("flc_exit_receipt",{}).duplicate(true),"saveDigest":_entry_save_digest(),"engine":"Godot","sampleFrame":Engine.get_process_frames(),"visibleControls":_read_controls().duplicate(true),"viewport":{"x":bounds.position.x,"y":bounds.position.y,"width":bounds.size.x,"height":bounds.size.y},"content":WebContent.read_snapshot()}
+	return {"entry":true,"savePersistence":get_tree().root.get_meta("flc_exit_receipt",{}).duplicate(true),"saveDigest":_entry_save_digest(),"engine":"Godot","sampleFrame":Engine.get_process_frames(),"visibleControls":_read_controls(),"viewport":{"x":bounds.position.x,"y":bounds.position.y,"width":bounds.size.x,"height":bounds.size.y},"content":WebContent.read_snapshot()}
 
 func _observe_entry(_args: Array) -> void:
-	# JS transport progress has no native change signal. Read it on demand,
-	# at most once per heartbeat, rather than serializing it on every tick.
+	# Explicit read-only bridge observation: zero work during idle playback,
+	# always fresh layout, CloudSaves state, and WebContent snapshot on query.
 	var snapshot := entry_snapshot()
-	_entry_bridge.frame = snapshot.sampleFrame
-	_published_snapshot.sampleFrame = snapshot.sampleFrame
 	if snapshot != _published_snapshot:
 		_entry_bridge.publish(JSON.stringify(snapshot))
 		_published_snapshot = snapshot
-
-func _process(dt:float)->void:
-	if _entry_bridge==null:return
-	_entry_snapshot_left-=dt
-	if _entry_snapshot_left<=0:
-		_entry_snapshot_left=.1
-		_entry_bridge.frame=Engine.get_process_frames()
 
 func _exit_tree()->void:
 	if WebContent.blocking_changed.is_connected(_sync_content_cover):
@@ -358,7 +328,6 @@ func _choose_protagonist(variant: String) -> void:
 	_sync_protagonist_picker()
 
 func _sync_protagonist_picker() -> void:
-	_invalidate_controls()
 	if _protagonist_save_path != State.SAVE_PATH:
 		_protagonist_save_path = State.SAVE_PATH
 		_protagonist_pending = ""
@@ -383,7 +352,6 @@ func _paper_focus(button: Button) -> void:
 	button.add_theme_stylebox_override("focus",focus)
 
 func _layout() -> void:
-	_invalidate_controls()
 	if not is_inside_tree() or not is_instance_valid(card) or not card.visible:return
 	var available:=get_viewport_rect().size
 	var width:=minf(640 if previews_open else 460,available.x-32)
@@ -559,7 +527,6 @@ func open_story() -> void:
 	if opening or not State.save_compatibility_error.is_empty(): return
 	if OS.has_feature("web") and not CloudSaves.can_enter(): CloudSaves.show_manager();return
 	if State.at_unstarted_opening() and not _protagonist_pending.is_empty() and not State.choose_opening_protagonist(_protagonist_pending):
-		_invalidate_controls()
 		detail.text = "角色选择暂未保存，请重试。"
 		detail.show()
 		return
@@ -579,7 +546,7 @@ func _sync_cloud_controls() -> void:
 	else:
 		story_button.text = "继续游客游戏" if CloudSaves.member_id.is_empty() else "继续游戏"
 	restart_button.disabled=not CloudSaves.ready_for_play;manage_button.disabled=not CloudSaves.ready_for_play
-	if is_instance_valid(flc_button):flc_button.disabled=CloudSaves.chapter_locked
+	if is_instance_valid(flc_button):flc_button.disabled=not CloudSaves.can_enter() or not State.save_compatibility_error.is_empty()
 
 func open_flc() -> void:
 	if not State.save_compatibility_error.is_empty(): return
