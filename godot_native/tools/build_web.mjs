@@ -10,6 +10,7 @@ import { createBootChunks, verifyBootChunks } from './web_boot_chunks.mjs';
 import { applyWebAudioCompatibility, verifyWebAudioCompatibility } from './web_audio_compat.mjs';
 import { prepareWebCompression, verifyWebCompression } from './web_precompress.mjs';
 import { bootTypographySources, installBootTypography, verifyBootTypography } from './web_boot_typography.mjs';
+import { applyTextureImportTiers } from './apply_texture_import_tiers.mjs';
 import { startValidationProcess } from './managed_validation_process.mjs';
 
 // This builds the independent Godot project. The retained Vite/React build is
@@ -31,7 +32,7 @@ const monolithic = args.includes('--monolithic');
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const relative = file => path.relative(project, file).split(path.sep).join('/');
 const limits = { siteBytes: 950_000_000, packBytes: 800_000_000, wasmBytes: 70_000_000, deferredPackBytes: CONTENT_PACK_LIMIT };
-const deliveryTools = ['tools/web_button_material.mjs', 'tools/build_web.mjs', 'tools/managed_validation_process.mjs', 'tools/build_panorama_tiles.mjs', 'tools/convert_media.sh', 'tools/media_conversion_cache.cjs', 'tools/resource_import_cache.mjs', 'tools/plan_web_content.mjs', 'tools/partition_web_pack.mjs', 'tools/partition_web_pack.gd', 'tools/web_content_delivery.mjs', 'tools/web_prefetch_plan.json', 'tools/web_content_chunks.mjs', 'tools/web_content_packing.mjs', 'tools/web_story_content_policy.mjs', 'tools/web_boot_chunks.mjs', 'tools/web_audio_compat.mjs', 'tools/web_boot_typography.mjs', 'tools/web_precompress.mjs', 'tools/serve_web.mjs'];
+const deliveryTools = ['tools/web_button_material.mjs', 'tools/build_web.mjs', 'tools/managed_validation_process.mjs', 'tools/build_panorama_tiles.mjs', 'tools/apply_texture_import_tiers.mjs', 'tools/texture_import_tiers.json', 'tools/convert_media.sh', 'tools/media_conversion_cache.cjs', 'tools/resource_import_cache.mjs', 'tools/plan_web_content.mjs', 'tools/partition_web_pack.mjs', 'tools/partition_web_pack.gd', 'tools/web_content_delivery.mjs', 'tools/web_prefetch_plan.json', 'tools/web_content_chunks.mjs', 'tools/web_content_packing.mjs', 'tools/web_story_content_policy.mjs', 'tools/web_boot_chunks.mjs', 'tools/web_audio_compat.mjs', 'tools/web_boot_typography.mjs', 'tools/web_precompress.mjs', 'tools/serve_web.mjs'];
 const bootArtSource = 'web/boot_art/morning_room.webp';
 const bootArtPlaceholder = '__755_BOOT_ART_MORNING_ROOM__';
 const stagePreviewDirectory = 'liangzhu-trailer';
@@ -259,6 +260,8 @@ if (!verifyOnly) {
     console.log(`Preserved previous build: ${backup}`);
   }
   fs.mkdirSync(output, { recursive: true });
+  const tierSummary = applyTextureImportTiers(project);
+  console.log('Texture import tiers:', JSON.stringify(tierSummary));
   if (!args.includes('--skip-import')) runGodot('import', ['--headless', '--path', project, '--editor', '--import']);
   sourceBeforeExport = sourceInventory().digest;
   runGodot('export', ['--headless', '--path', project, '--export-release', preset, path.join(output, 'index.html')]);
