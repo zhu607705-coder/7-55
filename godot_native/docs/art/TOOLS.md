@@ -16,7 +16,7 @@ GAME755_ART_TOOLS_DIR="$HOME/.local/share/755-art-tools"
 GAME755_PALETTE="$(node -p "require('./godot_native/docs/art/art_direction_v1.json').palette.colors.join(',')")"
 "$GAME755_ART_TOOLS_DIR/pixel-snapper/bin/spritefusion-pixel-snapper" input.png output.png 32 --pixel-size 8 --palette "$GAME755_PALETTE"
 "$GAME755_ART_TOOLS_DIR/sprite-normals/bin/spritefusion-sprite-normals" final_sprite.png -o final_sprite_n.png --normal-format opengl
-FFMPEG_BIN=ffmpeg node godot_native/tools/audit_pixel_art.mjs final_sprite.png --profile=character --scale=4 --strict --output=godot_native/exports/verification/art-batch/report.json
+FFMPEG_BIN=ffmpeg node godot_native/tools/audit_pixel_art.mjs final_sprite.png --profile=character --scale=4 --output=godot_native/exports/verification/art-batch/report.json
 ```
 
 审计器只读检查PNG尺寸、声明的整数放大格、固定色板和透明度。`--profile`支持规范中已有类型；`--verbose`打印完整像素统计。默认将非合规旧图登记为诊断，`--strict`才以失败退出。格网和色数通过后仍需人工审视轮廓、统一尺度、透视，以及实机碰撞、遮挡、文字和触点。禁止将技术通过写成整个游戏美术验收。

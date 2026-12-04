@@ -1,12 +1,16 @@
+import {currentAssetManifest} from './source_asset_manifest.mjs';
 import {acquireNativeWorkspaceLock} from './native_validation_lock.mjs';
 import {synchronizeSourceTextRevisions} from './apply-zh-text-revisions.mjs';
 import { stripTypeScriptTypes } from 'node:module';import fs from 'node:fs';import path from 'node:path';import vm from 'node:vm';import crypto from 'node:crypto';
 const root=path.resolve(import.meta.dirname,'../..');const dest=path.join(root,'godot_native');
 const releaseWorkspaceLock=acquireNativeWorkspaceLock(dest,'source synchronization');
+const {DEFAULT_PHONE_HOME_APP_ORDER} = await import('data:text/javascript;base64,' + Buffer.from(
+ stripTypeScriptTypes(fs.readFileSync(path.join(root,'src/core/PhoneHomeApps.ts'),'utf8'), {mode:'transform'})
+).toString('base64'));
 function synchronizeInitialState() {
  const src=fs.readFileSync(path.join(root,'src/core/GameState.ts'),'utf8');
  const body=src.split('export function createInitialGameState(): GameState {')[1].split('\nexport function createGameStore')[0];
- const initial=vm.runInNewContext('(function(){'+body+')()', {DEFAULT_PHONE_HOME_APP_ORDER:['wechat','tiyi','zjuding','settings','photos','timeline_recovery','voice_memos','cc98','control_center','clock']});
+ const initial=vm.runInNewContext('(function(){'+body+')()', {DEFAULT_PHONE_HOME_APP_ORDER});
  fs.mkdirSync(path.join(dest,'data'),{recursive:true});
  fs.writeFileSync(path.join(dest,'data/initial_state.json'),JSON.stringify(initial,null,2)+'\n');
 }
@@ -49,7 +53,10 @@ function walkAssets(directory) {
  }
 }
 walkAssets(sourceAssets);
-fs.writeFileSync(path.join(dest,'data/asset_manifest.json'),JSON.stringify({sourceCommit:'39ccde029b0cd25a6011739a4e4f98f8c898b2c3',assetCount:assets.length,totalBytes:assets.reduce((a,b)=>a+b.bytes,0),assets},null,2)+'\n');console.log('Synchronized initial state, JSON and '+assets.length+' source assets.');
+const inventory = {assetCount:assets.length,totalBytes:assets.reduce((a,b)=>a+b.bytes,0),assets};
+fs.writeFileSync(path.join(dest,'tools/source_asset_inventory.json'),JSON.stringify(inventory,null,2)+'\n');
+fs.writeFileSync(path.join(dest,'data/asset_manifest.json'),currentAssetManifest(root,inventory));
+console.log('Synchronized initial state, JSON and '+assets.length+' source assets.');
 
 const itemModule=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(fs.readFileSync(path.join(root,'src/data/itemCatalog.ts'),'utf8'),{mode:'transform'})).toString('base64'));
 fs.mkdirSync(path.join(dest,'data/native'),{recursive:true});fs.writeFileSync(path.join(dest,'data/native/item_catalog.json'),JSON.stringify(itemModule.ITEM_CATALOG,null,2)+'\n');

@@ -24,6 +24,7 @@ export function createValidationCatalog(project, executable = 'godot', options =
 run('Native save isolation',[path.join(project,'tests/verify_native_test_sandbox.mjs')],process.execPath);
 run('Godot asset import and editor parse',['--headless','--path',project,'--editor','--import','--quit']);
 run('Native Chinese text revisions',[path.join(project,'tests/verify_zh_text_revisions.mjs')],process.execPath);
+run('Pixel art audit exit status',[path.join(project,'tools/test_audit_pixel_art.mjs')],process.execPath);
 run('Native phone icon source parity',[path.join(project,'tests/verify_phone_icon_source.mjs')],process.execPath);
 run('Scene orientation browser presentation',[path.join(project,'tools/test_scene_orientation.mjs')],process.execPath);
 run('Boot animation browser presentation',[path.join(project,'tools/test_boot_intro.mjs')],process.execPath);

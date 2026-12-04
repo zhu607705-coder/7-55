@@ -1,4 +1,5 @@
 import { buttonMaterialSource, inlineButtonMaterial, verifyButtonMaterial } from './web_button_material.mjs';
+import {verifyAssetManifest} from './source_asset_manifest.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -41,7 +42,7 @@ const appManifest = 'web/game-app.json';
 const appIcons = ['game-icon-192.png', 'game-icon-512.png'];
 browserSources.push(appManifest, ...appIcons.map(file => 'web/boot_art/' + file));
 const campusLocationAtlasTool = 'tools/build_campus_location_atlas.mjs';
-deliveryTools.push(campusLocationAtlasTool);
+deliveryTools.push(campusLocationAtlasTool, 'tools/source_asset_manifest.mjs', 'tools/source_asset_inventory.json');
 // Exports are hosting artifacts, not editor resources. Git ignores do not stop
 // Godot's resource scanner from creating sidecars inside immutable site output.
 // Establish the parent boundary before the editor/import/export process runs.
@@ -392,6 +393,7 @@ if (content) for (const pack of content.manifest.packs) for (const chunk of pack
   if (!actual || actual.bytes !== chunk.bytes || actual.sha256 !== chunk.sha256) throw new Error(`Static content map differs from build file receipt: ${chunk.file}`);
 }
 if (siteBytes > limits.siteBytes || files.find(file => file.path === 'index.pck').bytes > limits.packBytes || files.find(file => file.path === 'index.wasm').bytes > limits.wasmBytes) throw new Error(`Web build exceeds declared delivery budget: ${siteBytes} bytes`);
+verifyAssetManifest(root);
 const source = sourceInventory();
 if (sourceBeforeExport && sourceBeforeExport !== source.digest) throw new Error('Source inputs changed during export/partition; freeze inputs and rebuild');
 if (verifyOnly) {
@@ -422,7 +424,7 @@ if (verifyOnly) {
 }
 const commit = run('git', ['rev-parse', 'HEAD'], true);
 const tree = run('git', ['rev-parse', 'HEAD^{tree}'], true);
-const dirty = run('git', ['status', '--porcelain=v1', '--untracked-files=all', '--', 'godot_native', '.github/workflows/deploy-pages.yml'], true).split('\n').filter(Boolean);
+const dirty = run('git', ['status', '--porcelain=v1', '--untracked-files=all', '--', 'src', 'godot_native', '.github/workflows/deploy-pages.yml'], true).split('\n').filter(Boolean);
 const manifest = {
   schema: '7-55-godot-web-release/v1', runtime: 'godot-web', engine: '4.7.1.stable.official', preset,
   renderer: 'gl_compatibility', threads: false, pwa: false, production: true, storyOnly: true, chapterShortcuts: false,

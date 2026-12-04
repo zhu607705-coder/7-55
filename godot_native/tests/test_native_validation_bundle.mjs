@@ -33,10 +33,11 @@ function fixture() {
   write(path.join(root, 'src/assets/source-copy.png'), sourceAsset);
   write(path.join(root, 'src/identical-copy.bin'), sourceAsset);
   write(path.join(root, 'godot_native/docs/reference.txt'), 'checked-in documentation\n');
-  json(path.join(root, 'godot_native/data/asset_manifest.json'), {assetCount: 1, totalBytes: Buffer.byteLength(sourceAsset), assets: [{path: 'assets/source-copy.png', bytes: Buffer.byteLength(sourceAsset), sha256: hash(sourceAsset)}]});
+  json(path.join(root, 'godot_native/tools/source_asset_inventory.json'), {assetCount: 1, totalBytes: Buffer.byteLength(sourceAsset), assets: [{path: 'assets/source-copy.png', bytes: Buffer.byteLength(sourceAsset), sha256: hash(sourceAsset)}]});
   git(root, 'init', '-q'); git(root, 'config', 'user.email', 'test@example.invalid'); git(root, 'config', 'user.name', 'Synthetic test');
-  git(root, 'add', '.'); git(root, 'add', '-f', 'godot_native/data/asset_manifest.json'); git(root, 'commit', '-qm', 'Synthetic source');
+  git(root, 'add', '.'); git(root, 'add', '-f', 'godot_native/tools/source_asset_inventory.json'); git(root, 'commit', '-qm', 'Synthetic source');
   const expected = {commit: git(root, 'rev-parse', 'HEAD'), tree: git(root, 'rev-parse', 'HEAD^{tree}'), head: 'b'.repeat(40), base: 'c'.repeat(40), run: '12345', attempt: '1', event: 'pull_request'};
+  json(path.join(root, 'godot_native/data/asset_manifest.json'), {sourceCommit: expected.commit, sourceDirty:false, ...read(path.join(root, 'godot_native/tools/source_asset_inventory.json'))});
   for (const [name, contents] of [
     ['.godot/imported/texture.mock', 'imported bytes'], ['.godot/global_script_class_cache.cfg', 'script classes'], ['.godot/uid_cache.bin', 'uid cache'],
     ['.godot/editor/layout.cfg', 'exclude editor'], ['assets/generated.png', 'generated asset'], ['assets/generated.png.import', 'adjacent metadata'],
@@ -143,11 +144,12 @@ await test('immutable native prepared bundle transport, not completed native acc
     ['wrong tracked same-content path', receipt => {receipt.files.find(file => file.path.endsWith('/test_all_scripts_parse.gd')).reference.path = 'godot_native/tests/test_reader.gd';}],
     ['wrong committed blob', receipt => {receipt.files.find(file => file.reference).reference.gitBlob = '0'.repeat(40);}],
     ['wrong reference source mode', receipt => {receipt.files.find(file => file.reference?.kind === 'synced-asset').reference.mode = 0o600;}],
+    ['forged runtime asset provenance', receipt => {receipt.files.find(f => f.path === 'godot_native/data/asset_manifest.json').sha256 = '0'.repeat(64);}],
     ['wrong manifest SHA', receipt => {receipt.referenceManifest.sha256 = '0'.repeat(64);}],
     ['wrong manifest mode', receipt => {receipt.referenceManifest.mode = 0o600;}],
     ['wrong manifest path', receipt => {receipt.referenceManifest.path = 'src/identical-copy.bin';}],
   ]) await t.test(`reject trusted receipt ${name}`, () => {const value = built(); resigned(value, mutation); assert.throws(() => verify(value, {restore: true}));});
-  for (const [name, relative] of [['synced alias', 'src/assets/source-copy.png'], ['same-path native', 'godot_native/project.godot'], ['asset manifest', 'godot_native/data/asset_manifest.json']]) {
+  for (const [name, relative] of [['synced alias', 'src/assets/source-copy.png'], ['same-path native', 'godot_native/project.godot'], ['asset manifest', 'godot_native/tools/source_asset_inventory.json']]) {
     await t.test(`reject changed ${name} source mode even when Git reports clean`, () => {
       const value = built(); fs.chmodSync(path.join(value.root, relative), 0o600);
       assert.equal(git(value.root, 'status', '--porcelain', '--untracked-files=no'), '');

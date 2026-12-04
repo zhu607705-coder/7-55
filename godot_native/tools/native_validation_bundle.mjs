@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
+import {assetManifestText} from './source_asset_manifest.mjs';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {createValidationCatalog, PREFLIGHT, PREPARATION_IDS} from './native_validation_plan.mjs';
 import {fileDigest, resolveExecutable, validationIdentity, fixtureIdentity, stageIdentity, PRODUCER_OUTPUTS} from './native_validation_identity.mjs';
 
 const SCHEMA = '755-native-prepared-bundle-v2';
-const ASSET_MANIFEST = 'godot_native/data/asset_manifest.json';
+const ASSET_MANIFEST = 'godot_native/tools/source_asset_inventory.json';
 const RECEIPT = 'bundle-receipt.json';
 const ENGINE = '4.7.1.stable.official';
 export {PREPARATION_IDS};
@@ -160,6 +161,11 @@ function referencePlan(root, files) {
   }
   const manifest = sourceInfo(ASSET_MANIFEST), data = readJson(path.join(root, ASSET_MANIFEST));
   failUnless(Array.isArray(data.assets) && data.assetCount === data.assets.length && data.totalBytes === data.assets.reduce((sum, row) => sum + row.bytes, 0), 'Invalid checked-in source asset manifest');
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding:'utf8'}).trim();
+  const expectedManifest = assetManifestText(data, commit, false);
+  const generated = files.find(file => file.path === 'godot_native/data/asset_manifest.json');
+  failUnless(generated?.sha256 === digest(expectedManifest) && generated.bytes === Buffer.byteLength(expectedManifest),
+    'Prepared asset manifest differs from checked-in inventory and source commit');
   const aliases = new Map();
   for (const row of data.assets) {
     failUnless(safeName(row.path) && row.path.startsWith('assets/') && Number.isSafeInteger(row.bytes) && row.bytes >= 0 && sha(row.sha256)

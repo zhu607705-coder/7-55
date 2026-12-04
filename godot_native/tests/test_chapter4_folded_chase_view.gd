@@ -227,7 +227,7 @@ func _read_source_png(path: String) -> Image:
 	return source
 
 func _load_source_hashes() -> void:
-	var path := "res://data/asset_manifest.json"
+	var path := "res://tools/source_asset_inventory.json"
 	source_manifest_available = FileAccess.file_exists(path)
 	if not source_manifest_available:
 		print("SOURCE_HASH_MANIFEST_UNAVAILABLE: visible RGBA fidelity is checked; historical file identity cannot be checked")

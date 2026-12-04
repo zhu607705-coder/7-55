@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 const args = process.argv.slice(2);
 const option = (key, fallback) => args.find(arg => arg.startsWith(`--${key}=`))?.slice(key.length + 3) ?? fallback;
 const files = args.filter(arg => !arg.startsWith('--'));
-if (!files.length) throw new Error('Usage: audit_pixel_art.mjs <PNG>... --profile=<policy profile> --scale=1|4 [--strict] [--output=report.json]');
+if (!files.length) throw new Error('Usage: audit_pixel_art.mjs <PNG>... --profile=<policy profile> --scale=1|4 [--report-only] [--output=report.json]');
 const policyPath = path.resolve(option('policy', new URL('../docs/art/art_direction_v1.json', import.meta.url).pathname));
 const policyBytes = fs.readFileSync(policyPath), policy = JSON.parse(policyBytes);
 const profileName = option('profile', 'environment'), profile = policy.profiles[profileName];
@@ -66,4 +66,4 @@ for (const input of files) {
 report.passed = report.files.every(file => file.passed);
 if (option('output')) { const target=path.resolve(option('output')); fs.mkdirSync(path.dirname(target),{recursive:true}); fs.writeFileSync(target,JSON.stringify(report,null,2)+'\n'); }
 console.log(JSON.stringify(args.includes('--verbose') ? report : {schema:report.schema,profile:profileName,policySha256:report.policySha256,passed:report.passed,files:report.files.map(({path,dimensions,visibleColors,nonuniformBlocks,inspectedBlocks,outsidePaletteColorCount,checks,passed})=>({path,dimensions,visibleColors,nonuniformBlocks,inspectedBlocks,outsidePaletteColorCount,checks,passed}))},null,2));
-if (args.includes('--strict') && !report.passed) process.exitCode = 1;
+if (!report.passed && !args.includes('--report-only')) process.exitCode = 1;

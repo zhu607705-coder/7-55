@@ -137,6 +137,8 @@ jobs:
           node godot_native/tools/test_web_content_loader.mjs
           node --test godot_native/tools/test_web_background_budget.mjs
           node godot_native/tools/test_web_resource_cache.mjs
+          node godot_native/tools/test_web_boot_typography.mjs
+          node godot_native/tools/test_web_precompress.mjs
           node godot_native/tools/test_web_startup_ownership.mjs
           node godot_native/tools/test_web_boot_chunks.mjs
           node godot_native/tools/test_web_audio_compat.mjs --export=godot_native/exports/web-release

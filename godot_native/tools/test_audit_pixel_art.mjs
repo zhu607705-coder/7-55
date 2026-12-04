@@ -39,7 +39,7 @@ function png(name, width, height, pixel) {
   fs.writeFileSync(filename, bytes); files.push({ filename, sha256: sha(bytes) }); return filename;
 }
 function run(label, input, profile, scale = 1, expectedStatus = 0, extra = []) {
-  const result = spawnSync(process.execPath, [audit, input, `--profile=${profile}`, `--scale=${scale}`, '--strict', '--verbose', ...extra], { encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 });
+  const result = spawnSync(process.execPath, [audit, input, `--profile=${profile}`, `--scale=${scale}`, '--verbose', ...extra], { encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 });
   assert.ifError(result.error); assert.equal(result.status, expectedStatus, `${label}: ${result.stderr || result.stdout}`);
   const report = JSON.parse(result.stdout); assert.equal(report.files.length, 1); cases.push({ label, passed: true }); return report;
 }
@@ -69,6 +69,9 @@ try {
 
   const wrong = run('One missing source column fails exact native dimensions', png('wrong-dimension.png', 119, 160, () => colors[0]), 'fineCharacter', 1, 1);
   assert.equal(wrong.files[0].checks.dimensions, false); assert.equal(wrong.files[0].checks.lockedPaletteOnly, true);
+
+  const survey = run('Historical report retains failed result with advisory exit code', outside.files[0].path, 'fineCharacter', 1, 0, ['--report-only']);
+  assert.equal(survey.passed, false);
 
   const scaled = run('nativeRaster size is not multiplied by a declared block-inspection scale', fine, 'fineCharacter', 2, 1);
   assert.equal(scaled.files[0].checks.dimensions, true); assert.equal(scaled.files[0].checks.declaredGridBlocksUniform, false);
