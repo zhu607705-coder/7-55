@@ -9,19 +9,11 @@
 [版本管理规范](docs/VERSION_MANAGEMENT.md)。
 涉及状态写入、跨模块依赖或正式发布边界的改动，先查阅 [架构与开发规范](docs/ARCHITECTURE.md)。
 
-PR #105 已由外部合入 `main`；当前 Godot 正式基线为 `main`，引擎及同版 Web 模板目标为 4.7.1。
-新任务以最新 `main` 或明确的依赖分支为基线；本次既有远端分支整合复用 PR #161，
-不再为每项差异另开分支。已合入来源按 ancestry 核验，不用旧目录覆盖当前运行时。
-不要因规则修订而合并未验收功能。引擎边界见 [AGENTS.md](AGENTS.md)。
+Godot 正式基线保留在 `main`，引擎与同版 Web 模板为 4.7.1。需要上线的改动以 `dev` 为目标；试作和独立样片以 `explore` 为目标。已交付的运行时和存档边界见 [AGENTS.md](AGENTS.md)。
 
 ## 开始工作
 
-```bash
-git switch main
-git pull --ff-only
-npm ci
-git config core.hooksPath .githooks
-```
+先读[分支与合并规则](docs/VERSION_MANAGEMENT.md)，确认工作区、目标线与验收方式，再用 `git status --short --branch --untracked-files=all` 看现场。在正在演示或有他人改动的目录，不直接切分支。只改文档或校园独立样片时，不需要为此安装整个游戏的依赖。
 
 每位成员只使用自己的 GitHub 账号和本地克隆，不共享账号、令牌或 `.git`
 目录，也不通过复制整个项目文件夹来传递版本。
@@ -45,7 +37,7 @@ npm run validate:release
 导入/启动/原生测试及相关源模型差分。共享源数据或控制器变更需要两侧相关验证。
 文档修订核对链接、差异和规范一致性即可，不能把文档检查写成游戏验收。
 
-仓库的 pre-push hook 和 GitHub Actions 会执行当前登记的检查；新增验证器后，应同步更新
+GitHub Actions 和当前已配置的本地检查执行各自登记的项目；新增验证器后，应同步更新
 测试策略、本文档和对应 Web 或原生工作流。
 失败分类、单任务重跑和合并边界按[实用规则](docs/TESTING.md#practical-change-retry-and-merge-rules)执行；不要用重复全量重跑代替定位失败。
 
@@ -57,16 +49,6 @@ npm run validate:release
 
 常用 `type`：`feat`、`fix`、`docs`、`refactor`、`test`、`chore`。
 
-## 直接推送
+## 提交与合并
 
-```bash
-git add <明确的文件>
-git commit -m "fix(scope): 简短说明"
-git pull --rebase origin main
-git push origin main
-```
-
-若远端已被其他成员更新，Git 会拒绝非快进推送。此时先 rebase、解决冲突并重新验证。
-
-小型低风险改动允许直接向 `main` 推送，绝不允许强制推送。引擎、共享状态、存档或完整
-关卡改动使用 PR，并在多人同时修改同一模块前明确负责人和文件范围。
+先取回目标远端，分别列出工作区改动、本地领先和远端领先。由用户确认文件或提交、目标及操作，再执行这批写入。正式候选须通过只含选定改动的 PR 进入 `main`；不要直接推正式线，也不要把整条探索线合进去。具体步骤和旧分支恢复要求见[版本管理规范](docs/VERSION_MANAGEMENT.md)。

@@ -4,13 +4,14 @@
 
 ## 下载并启动
 
-需要 Git 2.25+、Node.js 22 和 Python 3。到一个新目录运行：
+需要 Git 2.25+、Node.js 22 和 Python 3。复现已交付的样片用 `main`；做新的校园模型或设施试作用 `explore`。精简检出会带上 [agent 入口](../../../../AGENTS.md)和[开发与合并规范](../../../../docs/VERSION_MANAGEMENT.md)。在新目录运行：
 
 ```sh
-git clone --depth 1 --filter=blob:none --no-checkout --branch main https://github.com/zhu607705-coder/7-55.git campus-source
+BRANCH=main  # 开发新的独立样片时改为 explore
+git clone --depth 1 --filter=blob:none --no-checkout --branch "$BRANCH" https://github.com/zhu607705-coder/7-55.git campus-source
 cd campus-source
 git show HEAD:samples/campus-3d/20261203/zju-campus-source/sparse-checkout.txt | git sparse-checkout set --no-cone --stdin
-git checkout main
+git checkout "$BRANCH"
 
 cd samples/campus-3d/20261202
 npm ci
