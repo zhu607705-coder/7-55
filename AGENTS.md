@@ -1,5 +1,14 @@
 # 7:55 Project Rules
 
+## 开工先选分支
+
+所有在《7:55》里开发、审查或代办的 agent，开工、续接旧任务或接手工作区时，先读[三分支开发与合并规范](docs/VERSION_MANAGEMENT.md)，确认当前工作区和目标分支。委派给下一位 agent 时，一并交代目标分支、改动范围和验收依据。
+
+- `main` 保留已验收的正式版，是正式发布的唯一来源；日常不直推。
+- 准备进入正式版的修复和功能去 `dev`；校园建模、玩法样片和未选定的方案去 `explore`。选中的试作只带必要文件和直接依赖进入 `dev`，验收后用范围明确的 PR 进入 `main`。不整条合并探索分支，也不夹带开发线上其他候选。
+- 开发授权不等于 Git 写入授权。先取回目标远端，分开报告工作区改动、本地领先、远端领先；用户选定范围与操作后才提交、推送或合并。退役旧名、正式发布及私有内容公开均不从这项授权推定。
+- 向常驻分支推送或合并前，将确切候选交给 **Antigravity（Carbon）独立审计**。取得覆盖该候选的通过结论后再执行；审计不能代替用户授权、CI 或实际发布验证。
+
 - For new or changed architecture boundaries, follow [7:55 架构与开发规范](docs/ARCHITECTURE.md) for state ownership, dependency direction, migration scope and review evidence. The product, gameplay and submission rules below still apply.
 
 ## Product boundaries (2026-10-23)
