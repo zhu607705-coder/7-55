@@ -8,6 +8,7 @@ const VALIDATORS = Object.freeze({
   typecheck: Object.freeze({ area: "source", script: "typecheck", risk: "TypeScript contract and import integrity" }),
   text: Object.freeze({ area: "generated-text", script: "text:check", risk: "player-facing text inventory freshness" }),
   taskGuidance: Object.freeze({ area: "task-ui", script: "verify:task-guidance", risk: "single owner for persistent route guidance" }),
+  saveContracts: Object.freeze({ area: "cross-runtime", script: "verify:save-contracts", risk: "native domain inventory and normalization program match SaveStore" }),
   noticeQueue: Object.freeze({ area: "presentation", script: "verify:notice-queue", risk: "unread notification preservation, scene deferral and visible reading time" }),
   prologueInterception: Object.freeze({ area: "chapter-1", script: "verify:prologue-interception", risk: "readable semantic targets, continuous contact, retry preservation and original story proof" }),
   developerLevels: Object.freeze({ area: "developer-tools", script: "verify:developer-levels", risk: "checkpoint coverage and unique assignment" }),
@@ -59,6 +60,7 @@ const SUITE_KEYS = Object.freeze({
   ]),
   critical: Object.freeze([
     "typecheck",
+    "saveContracts",
     "noticeQueue",
     "prologueInterception",
     "cc98Login",
@@ -97,6 +99,7 @@ const SUITE_KEYS = Object.freeze({
   ]),
   release: Object.freeze([
     "typecheck",
+    "saveContracts",
     "noticeQueue",
     "prologueInterception",
     "text",

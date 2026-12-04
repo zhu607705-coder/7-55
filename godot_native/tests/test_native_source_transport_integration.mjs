@@ -37,9 +37,9 @@ function fixture() {
   write(path.join(root, 'src/assets/source-copy.png'), sourceAsset);
   write(path.join(root, 'src/identical-copy.bin'), sourceAsset);
   write(path.join(root, 'godot_native/docs/reference.txt'), 'checked-in documentation\n');
-  json(path.join(root, 'godot_native/data/asset_manifest.json'), {assetCount: 1, totalBytes: Buffer.byteLength(sourceAsset), assets: [{path: 'assets/source-copy.png', bytes: Buffer.byteLength(sourceAsset), sha256: hash(sourceAsset)}]});
+  json(path.join(root, 'godot_native/tools/source_asset_inventory.json'), {assetCount: 1, totalBytes: Buffer.byteLength(sourceAsset), assets: [{path: 'assets/source-copy.png', bytes: Buffer.byteLength(sourceAsset), sha256: hash(sourceAsset)}]});
   git(root, 'init', '-q'); git(root, 'config', 'user.email', 'test@example.invalid'); git(root, 'config', 'user.name', 'Synthetic test');
-  git(root, 'add', '.'); git(root, 'add', '-f', 'godot_native/data/asset_manifest.json'); git(root, 'commit', '-qm', 'Synthetic source');
+  git(root, 'add', '.'); git(root, 'add', '-f', 'godot_native/tools/source_asset_inventory.json'); git(root, 'commit', '-qm', 'Synthetic source');
   const expected = {commit: git(root, 'rev-parse', 'HEAD'), tree: git(root, 'rev-parse', 'HEAD^{tree}'), head: 'b'.repeat(40), base: 'c'.repeat(40), run: '12345', attempt: '1', event: 'pull_request'};
   const sourceBundle = path.join(directory, 'original-source');
   const sourceEnv = {...process.env, GITHUB_REPOSITORY: 'fixture/repo', GITHUB_WORKFLOW: 'native',
@@ -48,6 +48,7 @@ function fixture() {
   const captured = execFileSync('python3', ['-B', helper.pathname, 'capture', '--root', root, '--bundle-dir', sourceBundle,
     '--head', expected.head, '--base', expected.base], {env: sourceEnv, encoding: 'utf8'});
   const sourceResult = JSON.parse(captured.trim().split('\n').at(-1));
+  json(path.join(root, 'godot_native/data/asset_manifest.json'), {sourceCommit: expected.commit, sourceDirty:false, ...read(path.join(root, 'godot_native/tools/source_asset_inventory.json'))});
   for (const [name, contents] of [
     ['.godot/imported/texture.mock', 'imported bytes'], ['.godot/global_script_class_cache.cfg', 'script classes'], ['.godot/uid_cache.bin', 'uid cache'],
     ['.godot/editor/layout.cfg', 'exclude editor'], ['assets/generated.png', 'generated asset'], ['assets/generated.png.import', 'adjacent metadata'],

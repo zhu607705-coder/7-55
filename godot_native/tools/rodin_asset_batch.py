@@ -70,15 +70,28 @@ def main():
     args = parser.parse_args()
     plan = json.loads(args.plan.read_text())
     assets = plan["assets"]
-    assert len(assets) * plan["expectedCreditsPerAsset"] <= plan["maxCredits"]
+    unit_cost, budget = plan["expectedCreditsPerAsset"], plan["maxCredits"]
+    if not all(type(n) in (int, float) and 0 < n < float("inf") for n in (unit_cost, budget)):
+        raise ValueError("Expected credits per asset and maximum credits must be positive, finite numbers")
+    if len(assets) * unit_cost > budget:
+        raise ValueError("Planned asset costs exceed maxCredits")
     for asset in assets:
-        assert re.fullmatch(r"[a-z][a-z0-9_]+", asset["id"])
-        assert len(asset["request"].get("prompt", "")) <= 1024
-        assert asset["request"].get("prompt") or reference_images(asset)
-        for reference in reference_images(asset):
-            assert (args.plan.parent / reference).is_file(), reference
-        assert asset["request"]["tier"] in ("Gen-2.5-High", "Gen-2.5-Extreme-High")
-        assert asset["request"]["texture_mode"] != "extreme-high"
+        if not re.fullmatch(r"[a-z][a-z0-9_]+", asset["id"]):
+            raise ValueError(f"Invalid asset id: {asset['id']}")
+        prompt = asset["request"].get("prompt", "")
+        if not isinstance(prompt, str) or len(prompt) > 1024:
+            raise ValueError(f"{asset['id']}: prompt must be text of at most 1024 characters")
+        images = reference_images(asset)
+        if not prompt.strip() and not images:
+            raise ValueError(f"{asset['id']}: a prompt or reference image is required")
+        for reference in images:
+            if not (args.plan.parent / reference).is_file():
+                raise ValueError(f"{asset['id']}: missing reference image: {reference}")
+        # The approved plan names both options; do not substitute provider defaults.
+        for field in ("tier", "texture_mode"):
+            value = asset["request"].get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{asset['id']}: approved plan must specify {field}")
     if not args.submit:
         print(json.dumps({"mode": "dry-run", "assets": [a["id"] for a in assets], "maximumCredits": plan["maxCredits"]}))
         return

@@ -44,7 +44,7 @@ func run() -> void:
 	await frames()
 	check(not entry.visible and not entry.card.is_visible_in_tree() and not entry.get_node("EntryDormBackdrop").is_visible_in_tree(), "cover hides actual entry and backdrop")
 	check(content._overlay.visible and content._retry.is_visible_in_tree(), "independent loading overlay and retry remain visible")
-	check(entry.is_processing() and entry.can_process(), "hidden entry keeps snapshot processing alive")
+	check(not entry.is_processing() and entry.can_process(), "hidden entry stays idle between explicit snapshot reads")
 	var snapshot: Dictionary = entry.entry_snapshot()
 	check(snapshot.entry and snapshot.content.blocking and snapshot.visibleControls.is_empty(), "snapshot remains readable without hidden controls")
 	await frames()

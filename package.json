@@ -16,6 +16,7 @@
     "verify:single": "node scripts/verify-single-file-build.mjs",
     "verify:browser-smoke": "node scripts/verify-browser-smoke.mjs",
     "verify:phone-battery": "node scripts/verify-phone-battery-model.mjs",
+    "verify:save-contracts": "node godot_native/tools/export-save-domains.mjs --check && node godot_native/tools/build-save-normalizer.mjs --check",
     "verify:notice-queue": "node scripts/verify-notice-queue.mjs",
     "verify:prologue-interception": "node scripts/verify-prologue-interception.mjs",
     "validate:quick": "node scripts/run-validation-suite.mjs quick",
