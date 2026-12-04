@@ -31,6 +31,7 @@ interface AppOptions {
   publicOrigin?: string;
   secureCookies?: boolean;
   trustProxy?: false | 1;
+  readCacheTtlMs?: number;
 }
 
 function cacheStaticFiles(root: string, fingerprinted: RegExp) {
@@ -134,7 +135,7 @@ export async function buildApp(options: AppOptions) {
     }
     return readinessSchema.parse({ status: "ready" });
   });
-  registerCatalog(app, options.catalog);
+  registerCatalog(app, options.catalog, options.readCacheTtlMs ?? 0);
   app.get("/api/v1/auth/config", async () => ({
     provider: "authing",
     configured: Boolean(options.authing),
@@ -158,6 +159,7 @@ export async function buildApp(options: AppOptions) {
       authing: options.authing,
       operators: options.operators,
       gameSaves: options.gameSaves,
+      readCacheTtlMs: options.readCacheTtlMs ?? 0,
     });
 
   if (options.serveWeb) {

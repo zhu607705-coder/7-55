@@ -228,3 +228,134 @@ test("optional local game files keep exact routing and game-specific engine poli
   assert.equal(local.gameUrl, "http://127.0.0.1:3001/game/");
   assert.throws(() => readConfig({ NODE_ENV: "production", LOCAL_GAME_EXPORT_DIR: directory }), /development-only/);
 });
+
+test("public read micro-cache coalesces repeated DB reads, serves 304 ETag and invalidates on writes", async (t) => {
+  let chapterCalls = 0;
+  let statsCalls = 0;
+  let ideaCalls = 0;
+  let ideaCount = 1;
+  const memberUser = {
+    id: "11111111-1111-4111-8111-111111111111",
+    nickname: "tester",
+    chapterId: null,
+    isOperator: false,
+  };
+  const sampleIdea = {
+    id: "22222222-2222-4222-8222-222222222222",
+    title: "测试共创建议",
+    body: "这是一个用于验证公共只读缓存和写入失效的测试内容。",
+    chapterId: "chapter1",
+    category: "story",
+    spoiler: false,
+    author: { id: memberUser.id, nickname: "tester" },
+    isOwner: false,
+    anonymous: false,
+    moderated: false,
+    channel: "post",
+    status: "received",
+    officialKind: null,
+    revision: 0,
+    contentHidden: false,
+    canWithdraw: false,
+    hasProductionStarted: false,
+    adaptationConsent: true,
+    credit: { mode: "nickname", name: "" },
+    createdAt: "2026-12-04T00:00:00.000Z",
+    likeCount: 0,
+    commentCount: 0,
+    ratingAverage: null,
+    ratingCount: 0,
+    myLiked: false,
+    myRating: null,
+  };
+  const app = await buildApp({
+    readCacheTtlMs: 10_000,
+    publicOrigin: "http://127.0.0.1:3001",
+    authing: {
+      issuer: "https://campus.authing.cn/oidc",
+      clientId: "app",
+      start: async () => "https://campus.authing.cn/oidc/auth",
+      complete: async () => ({ subject: "sub" }),
+      logout: () => null,
+    },
+    catalog: {
+      async listPublicChapters() {
+        chapterCalls++;
+        return [];
+      },
+    },
+    community: {
+      session: async () => memberUser,
+      rateLimit: async () => true,
+      stats: async () => {
+        statsCalls++;
+        return { ideaCount, memberCount: 1, likeCount: 0 };
+      },
+      list: async () => {
+        ideaCalls++;
+        return { items: [sampleIdea], total: ideaCount, page: 1, pageSize: 12 };
+      },
+      get: async () => sampleIdea,
+      create: async () => {
+        ideaCount++;
+        return sampleIdea.id;
+      },
+    },
+    checkReady: async () => {},
+  });
+  t.after(() => app.close());
+
+  const c1 = await app.inject("/api/v1/chapters");
+  const c2 = await app.inject("/api/v1/chapters");
+  assert.equal(c1.statusCode, 200);
+  assert.equal(c2.statusCode, 200);
+  assert.equal(c1.headers["cache-control"], "no-store");
+  assert.ok(c1.headers.etag);
+  assert.equal(chapterCalls, 1, "Repeated chapter reads share micro-cache within TTL");
+  const c304 = await app.inject({ url: "/api/v1/chapters", headers: { "if-none-match": c1.headers.etag } });
+  assert.equal(c304.statusCode, 304);
+  assert.equal(c304.headers["cache-control"], "no-store");
+
+  const s1 = await app.inject("/api/v1/stats");
+  const s2 = await app.inject("/api/v1/stats");
+  assert.equal(s1.statusCode, 200);
+  assert.equal(s2.statusCode, 200);
+  assert.equal(statsCalls, 1, "Repeated guest stats reads share micro-cache");
+  assert.equal(s2.json().ideaCount, 1);
+
+  const i1 = await app.inject("/api/v1/ideas");
+  const i2 = await app.inject("/api/v1/ideas");
+  assert.equal(i1.statusCode, 200);
+  assert.equal(i2.statusCode, 200);
+  assert.equal(ideaCalls, 1, "Repeated guest idea list reads share micro-cache");
+  const i304 = await app.inject({ url: "/api/v1/ideas", headers: { "if-none-match": i1.headers.etag } });
+  assert.equal(i304.statusCode, 304);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/v1/ideas",
+    headers: {
+      origin: "http://127.0.0.1:3001",
+      "x-requested-with": "755-platform",
+      cookie: `755_session=${"a".repeat(64)}`,
+    },
+    payload: {
+      title: "新的共创点子",
+      body: "这是触发写入失效的完整测试正文内容。",
+      chapterId: "chapter1",
+      category: "story",
+      spoiler: false,
+      channel: "post",
+      anonymous: false,
+      termsVersion: "2026-10-24",
+      adaptationConsent: true,
+      credit: { mode: "nickname", name: "" },
+    },
+  });
+  assert.equal(created.statusCode, 201);
+
+  const s3 = await app.inject("/api/v1/stats");
+  assert.equal(s3.statusCode, 200);
+  assert.equal(statsCalls, 2, "Write immediately invalidates public read micro-cache");
+  assert.equal(s3.json().ideaCount, 2);
+});
