@@ -148,7 +148,7 @@ Web CI 验证保留的 React/Phaser 实现。正式 Pages 游戏由 `godot_nativ
 - [版本管理规范](docs/VERSION_MANAGEMENT.md)
 - [本次基线迁移记录](docs/BASELINE_MIGRATION_20260718.md)
 
-`main` 只保留已验证版本；4 名协作者可按规范直接推送，禁止强制推送。
+新功能和修复进 `dev`，独立试作进 `explore`。正式版 `main` 只通过范围明确、已经验收的 PR 更新。
 
 ## 20260906 源码整合
 
