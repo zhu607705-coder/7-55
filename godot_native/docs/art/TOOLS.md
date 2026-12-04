@@ -19,7 +19,7 @@ GAME755_PALETTE="$(node -p "require('./godot_native/docs/art/art_direction_v1.js
 FFMPEG_BIN=ffmpeg node godot_native/tools/audit_pixel_art.mjs final_sprite.png --profile=character --scale=4 --output=godot_native/exports/verification/art-batch/report.json
 ```
 
-审计器只读检查PNG尺寸、声明的整数放大格、固定色板和透明度。`--profile`支持规范中已有类型；`--verbose`打印完整像素统计。默认将非合规旧图登记为诊断，`--strict`才以失败退出。格网和色数通过后仍需人工审视轮廓、统一尺度、透视，以及实机碰撞、遮挡、文字和触点。禁止将技术通过写成整个游戏美术验收。
+审计器只读检查PNG尺寸、声明的整数放大格、固定色板和透明度。`--profile`支持规范中已有类型；`--verbose`打印完整像素统计。检查不合规时默认以非零状态退出；仅摸底历史旧图时可用 `--report-only` 输出诊断报告，报告仍保留失败结果。格网和色数通过后仍需人工审视轮廓、统一尺度、透视，以及实机碰撞、遮挡、文字和触点。禁止将技术通过写成整个游戏美术验收。
 
 开场首批流程：原始网页生图保留→固定32色、pixel-size8清理→从原生176×178结果以整数坐标`0,0,160,160`裁切→nearest整数4倍→640×640无损WebP→解码后的25,600个4×4格逐格检查。它不含游戏碰撞坐标；这个裁切步骤不能照搬到地图。最终WebP仅7004字节。近景概念和第一次斜俯视生成失败均留有来源记录，没有将失败或概念图写成正式结果。
 

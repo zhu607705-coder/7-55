@@ -87,7 +87,11 @@ def main():
         for reference in images:
             if not (args.plan.parent / reference).is_file():
                 raise ValueError(f"{asset['id']}: missing reference image: {reference}")
-        # Tier and texture mode belong to the approved, budgeted request.
+        # The approved plan names both options; do not substitute provider defaults.
+        for field in ("tier", "texture_mode"):
+            value = asset["request"].get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{asset['id']}: approved plan must specify {field}")
     if not args.submit:
         print(json.dumps({"mode": "dry-run", "assets": [a["id"] for a in assets], "maximumCredits": plan["maxCredits"]}))
         return
