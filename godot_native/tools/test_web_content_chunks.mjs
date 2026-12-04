@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { CONTENT_CHUNK_BYTES, CONTENT_PACK_TARGET, CONTENT_PACK_LIMIT, createContentChunks, verifyContentChunks } from './web_content_chunks.mjs';
-import { prepareWebCompression, verifyWebCompression } from './web_precompress.mjs';
+import { prepareWebCompression, verifyWebCompression, listVerifiedCompressedFiles } from './web_precompress.mjs';
 import { contentSizeException } from './web_content_delivery.mjs';
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), '755-content-chunks-'));
@@ -85,10 +85,11 @@ try {
   assert.throws(() => contentSizeException({ ...large, bytes: CONTENT_PACK_LIMIT + 1 }, one), /single-resource/);
   checks.push('Only a single resource can exceed the 6 MB target; the 24 MB hard ceiling remains');
   const compressed = verifyWebCompression(directory, prepareWebCompression(directory));
-  const verifiedCompressedFiles = compressed.files.map(file => file.file);
+  const verifiedCompressedFiles = listVerifiedCompressedFiles(compressed);
   assert.throws(() => verifyContentChunks(directory, records), /Unlisted/);
   assert.equal(verifyContentChunks(directory, records, { verifiedCompressedFiles }).files, 6);
   assert.throws(() => verifyContentChunks(directory, records, { verifiedCompressedFiles: [...verifiedCompressedFiles, 'content/chunks/phantom.bin.gz'] }), /no original/);
+  assert.throws(() => verifyContentChunks(directory, records, { verifiedCompressedFiles: [...verifiedCompressedFiles, 'content/chunks/phantom.bin.br'] }), /no original/);
   checks.push('Only independently verified compressed companions coexist with exact chunk coverage');
   fs.rmSync(path.join(directory, 'content/chunks'), { recursive: true });
   assert.deepEqual(verifyContentChunks(directory, [small, large], { requireLargePacks: false }), { files: 0, bytes: 0, packCount: 0, exactCoverage: true });

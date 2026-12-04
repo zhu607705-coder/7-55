@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { gzipSync, gunzipSync } from 'node:zlib';
+import { brotliCompressSync, gzipSync, gunzipSync } from 'node:zlib';
 import { publish, verifyRelease } from '../tools/publish_oss.mjs';
 
 const commit = 'a'.repeat(40);
@@ -26,6 +26,7 @@ async function fixture(t, family = 'chapter2', extraFiles = 0) {
   };
   for (let index = 0; index < extraFiles; index++) files[`asset-${index}.txt`] = Buffer.from(String(index));
   files['index.wasm.gz'] = gzipSync(files['index.wasm']);
+  files['index.wasm.br'] = brotliCompressSync(files['index.wasm']);
   const records = [];
   for (const [path, data] of Object.entries(files)) {
     await writeFile(join(directory, path), data);
@@ -34,7 +35,10 @@ async function fixture(t, family = 'chapter2', extraFiles = 0) {
   await writeFile(join(directory, 'build-manifest.json'), JSON.stringify({
     schema: '7-55-godot-web-release/v1', sourceCommit: commit, sourceDirty: false, production: true,
     releasePolicy: { publicChapterLimit: 2 }, files: records,
-    transportCompression: { files: [{ source: 'index.wasm', file: 'index.wasm.gz' }] },
+    transportCompression: {
+      files: [{ source: 'index.wasm', file: 'index.wasm.gz' }],
+      brotli: { files: [{ source: 'index.wasm', file: 'index.wasm.br' }] },
+    },
   }));
   return directory;
 }
@@ -68,9 +72,9 @@ test('verifies a public artifact and refuses later chapters, dirty bytes and unl
   assert.equal((await verifyRelease(directory, commit)).compressed.get('index.wasm'), 'index.wasm.gz');
   await assert.rejects(verifyRelease(await fixture(t, 'chapter3'), commit), /unpublished chapter/);
   await assert.rejects(verifyRelease(directory, 'b'.repeat(40)), /workflow commit/);
-  await writeFile(join(directory, 'index.wasm.br'), 'unregistered Brotli sidecar');
+  await writeFile(join(directory, 'index.js.br'), 'unregistered Brotli sidecar');
   await assert.rejects(verifyRelease(directory, commit), /Unexpected files/);
-  await rm(join(directory, 'index.wasm.br'));
+  await rm(join(directory, 'index.js.br'));
   const sidecar = join(directory, 'index.wasm.gz');
   const originalGzip = await readFile(sidecar);
   await writeFile(sidecar, 'broken');
@@ -97,10 +101,11 @@ test('serves gzip with the original MIME type and promotes only after assets mat
   assert.equal(result.count, logicalPaths.length);
   const previousPutCount = release.files.size + 2; // build manifest and promoted root
   const uploadedBytes = oss.puts.reduce((sum, put) => sum + put.bytes, 0);
-  const redundantBytes = release.files.get('index.wasm.gz').bytes;
+  const redundantBytes = release.files.get('index.wasm.gz').bytes + release.files.get('index.wasm.br').bytes;
   const previousBytes = uploadedBytes + redundantBytes;
-  assert.equal(previousPutCount - oss.puts.length, 1);
+  assert.equal(previousPutCount - oss.puts.length, 2);
   assert(!oss.objects.has(result.prefix + 'index.wasm.gz'));
+  assert(!oss.objects.has(result.prefix + 'index.wasm.br'));
   t.diagnostic(`PUTs: ${previousPutCount} → ${oss.puts.length} (${(100 / previousPutCount).toFixed(2)}% fewer); payload: ${previousBytes} → ${uploadedBytes} bytes (${redundantBytes} saved)`);
   const wasm = oss.objects.get(result.prefix + 'index.wasm');
   assert.equal(wasm.headers['Content-Encoding'], 'gzip');

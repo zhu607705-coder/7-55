@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { readPack } from '../tools/partition_web_pack.mjs';
 import { verifyContentDelivery } from '../tools/web_content_delivery.mjs';
-import { verifyWebCompression } from '../tools/web_precompress.mjs';
+import { verifyWebCompression, listVerifiedCompressedFiles } from '../tools/web_precompress.mjs';
 
 const argument = name => process.argv.find(value => value.startsWith(name + '='))?.slice(name.length + 1);
 const directory = argument('--export');
@@ -194,7 +194,7 @@ function verifyReleaseResourcePolicy(folder) {
   // Always retain real pack bytes, MD5/SHA validation and exact full coverage.
   const build = JSON.parse(fs.readFileSync(path.join(folder, 'build-manifest.json'), 'utf8'));
   const compressed = verifyWebCompression(folder, build.transportCompression);
-  const delivery = verifyContentDelivery(folder, { verifiedCompressedFiles: compressed?.files.map(file => file.file) ?? [] });
+  const delivery = verifyContentDelivery(folder, { verifiedCompressedFiles: listVerifiedCompressedFiles(compressed) });
   let policy;
   if (build.production === true && build.storyOnly === true) {
     assert.ok(Number.isSafeInteger(build.initialPayloadBytes) && build.initialPayloadBytes <= 80_000_000,
@@ -222,7 +222,7 @@ function verifyReleaseResourcePolicy(folder) {
   if (reference) {
     const priorBuild = JSON.parse(fs.readFileSync(path.join(reference, 'build-manifest.json'), 'utf8'));
     const priorCompressed = verifyWebCompression(reference, priorBuild.transportCompression);
-    const prior = verifyContentDelivery(reference, { verifiedCompressedFiles: priorCompressed?.files.map(file => file.file) ?? [] });
+    const prior = verifyContentDelivery(reference, { verifiedCompressedFiles: listVerifiedCompressedFiles(priorCompressed) });
     const identity = entries => entries.map(({ path, bytes, md5, sha256 }) => ({ path, bytes, md5, sha256 })).sort((a, b) => a.path.localeCompare(b.path, 'en'));
     assert.deepEqual(identity(delivery.fullEntries), identity(prior.fullEntries), 'Lossless regrouping must preserve every original resource identity');
   }

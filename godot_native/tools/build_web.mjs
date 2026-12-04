@@ -8,7 +8,7 @@ import { createContentDelivery, verifyContentDelivery, fileSha256, CONTENT_PACK_
 import { campusPayloadIdentity, assertStoryOnlyPackEntries, assertTokenizedWebScripts, isFlcRuntimePath, FLC_REFERENCE_ART } from './web_story_content_policy.mjs';
 import { createBootChunks, verifyBootChunks } from './web_boot_chunks.mjs';
 import { applyWebAudioCompatibility, verifyWebAudioCompatibility } from './web_audio_compat.mjs';
-import { prepareWebCompression, verifyWebCompression } from './web_precompress.mjs';
+import { prepareWebCompression, verifyWebCompression, listVerifiedCompressedFiles } from './web_precompress.mjs';
 import { bootTypographySources, installBootTypography, verifyBootTypography } from './web_boot_typography.mjs';
 import { applyTextureImportTiers } from './apply_texture_import_tiers.mjs';
 import { startValidationProcess } from './managed_validation_process.mjs';
@@ -346,7 +346,7 @@ if (monolithic && streaming) throw new Error('--monolithic cannot verify a split
 if (!streaming && !monolithic) throw new Error('Production delivery requires content-manifest.json; use --monolithic only for an internal full-export intermediate');
 const previous = verifyOnly ? JSON.parse(fs.readFileSync(path.join(output, 'build-manifest.json'), 'utf8')) : null;
 const transportCompression = verifyWebCompression(output, verifyOnly ? previous.transportCompression : prepareWebCompression(output));
-const verifiedCompressedFiles = transportCompression?.files.map(file => file.file) ?? [];
+const verifiedCompressedFiles = listVerifiedCompressedFiles(transportCompression);
 const content = streaming ? verifyContentDelivery(output, { verifiedCompressedFiles }) : null;
 if (content && (content.manifest.packs.some(pack => pack.family.startsWith('campus_')) || content.manifest.backgroundOrder.some(family => family.startsWith('campus_')))) throw new Error('Story-only manifest includes research campus families');
 if (content) {
@@ -377,11 +377,13 @@ for (const file of stagePreviewFiles) {
   const hosted = files.find(row => row.path === relative);
   if (!hosted || hosted.sha256 !== fileSha256(path.join(project, 'web', relative))) throw new Error(`Stage preview differs from the source: ${relative}`);
 }
-const initialFiles = files.filter(file => !file.path.startsWith(stagePreviewDirectory + '/') && !file.path.endsWith('.gz') && !file.path.startsWith('content/') && file.path !== 'content-inventory.json' && (!boot || !['index.pck', 'index.wasm'].includes(file.path)));
+const initialFiles = files.filter(file => !file.path.startsWith(stagePreviewDirectory + '/') && !file.path.endsWith('.gz') && !file.path.endsWith('.br') && !file.path.startsWith('content/') && file.path !== 'content-inventory.json' && (!boot || !['index.pck', 'index.wasm'].includes(file.path)));
 const initialPayloadBytes = initialFiles.reduce((sum, file) => sum + file.bytes, 0);
 const gzipBySource = new Map((transportCompression?.files ?? []).map(file => [file.source, file]));
+const brotliBySource = new Map((transportCompression?.brotli?.files ?? []).map(file => [file.source, file]));
 const initialGzipPayloadBytes = initialFiles.reduce((sum, file) => sum + (gzipBySource.get(file.path)?.bytes ?? file.bytes), 0);
-const logicalPayloadBytes = siteBytes - (transportCompression?.bytes ?? 0) - (boot?.bytes ?? 0) - (content?.transportChunks.bytes ?? 0);
+const initialBrotliPayloadBytes = initialFiles.reduce((sum, file) => sum + (brotliBySource.get(file.path)?.bytes ?? gzipBySource.get(file.path)?.bytes ?? file.bytes), 0);
+const logicalPayloadBytes = siteBytes - (transportCompression?.bytes ?? 0) - (transportCompression?.brotli?.bytes ?? 0) - (boot?.bytes ?? 0) - (content?.transportChunks.bytes ?? 0);
 if (boot) for (const resource of Object.values(bootChunks.resources)) {
   const original = files.find(file => file.path === resource.file);
   if (!original || original.bytes !== resource.bytes || original.sha256 !== resource.sha256) throw new Error(`Static boot map differs from original build artifact: ${resource.file}`);
@@ -398,7 +400,7 @@ if (siteBytes > limits.siteBytes || files.find(file => file.path === 'index.pck'
 const source = sourceInventory();
 if (sourceBeforeExport && sourceBeforeExport !== source.digest) throw new Error('Source inputs changed during export/partition; freeze inputs and rebuild');
 if (verifyOnly) {
-  if (JSON.stringify(previous.transportCompression ?? null) !== JSON.stringify(transportCompression) || (transportCompression && previous.initialGzipPayloadBytes !== initialGzipPayloadBytes)) throw new Error('HTTP compression identity or initial transfer budget differs');
+  if (JSON.stringify(previous.transportCompression ?? null) !== JSON.stringify(transportCompression) || (transportCompression && previous.initialGzipPayloadBytes !== initialGzipPayloadBytes) || (transportCompression?.brotli && previous.initialBrotliPayloadBytes !== initialBrotliPayloadBytes)) throw new Error('HTTP compression identity or initial transfer budget differs');
   if (previous.engine !== version) throw new Error('Engine version differs from the pinned compatibility transform');
   const recordedPack = JSON.parse(fs.readFileSync(path.join(output, 'pack-inventory.json'), 'utf8'));
   const recordedSource = JSON.parse(fs.readFileSync(path.join(output, 'source-inputs.json'), 'utf8'));
@@ -420,7 +422,7 @@ if (verifyOnly) {
   if (previous.engineLoader?.file !== 'index.js' || previous.engineLoader?.sha256 !== engineLoaderSha256 || previous.engineLoader?.url !== engineLoaderUrl) throw new Error('Engine-loader version differs from its build provenance');
   if (content && (JSON.stringify(previous.fullPack) !== JSON.stringify(content.inventory.full) || previous.content?.inventorySha256 !== fileSha256(path.join(output, 'content-inventory.json')) || previous.content?.entryCount !== content.fullEntries.length)) throw new Error('Complete-export provenance differs from the verified content inventory');
   if (content?.manifest.packPolicy && JSON.stringify(previous.content?.transportChunks) !== JSON.stringify(content.transportChunks)) throw new Error('Deferred transport coverage differs from the build manifest');
-  console.log(JSON.stringify({ verified: true, output, originalSourceCommit: previous.sourceCommit, sourceInputSha256: source.digest, payloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, bootChunkFiles: boot?.files ?? 0, coreFiles: pack.count, fullFiles: content?.inventory.full.count ?? pack.count, deferredPacks: content?.manifest.packs.length ?? 0 }, null, 2));
+  console.log(JSON.stringify({ verified: true, output, originalSourceCommit: previous.sourceCommit, sourceInputSha256: source.digest, payloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, initialBrotliPayloadBytes, bootChunkFiles: boot?.files ?? 0, coreFiles: pack.count, fullFiles: content?.inventory.full.count ?? pack.count, deferredPacks: content?.manifest.packs.length ?? 0 }, null, 2));
   process.exit(0);
 }
 const commit = run('git', ['rev-parse', 'HEAD'], true);
@@ -432,7 +434,7 @@ const manifest = {
   builtAt: new Date().toISOString(), sourceCommit: commit, sourceTree: tree, sourceDirty: dirty.length !== 0,
   sourceChanges: dirty, sourceInputSha256: source.digest, sourceInputCount: source.inventory.length,
   excludedSourceFiles: source.excludedFiles.length, excludedSourceBytes: source.excludedFiles.reduce((sum, file) => sum + file.bytes, 0),
-  delivery: streaming ? 'chapter-content-packs' : 'internal-monolithic', totalPayloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, transportCompression, limits, files,
+  delivery: streaming ? 'chapter-content-packs' : 'internal-monolithic', totalPayloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, initialBrotliPayloadBytes, transportCompression, limits, files,
   contentLoader: { file: 'content-loader.js', sha256: contentLoaderSha256, url: contentLoaderUrl },
   playerAccount: { file: 'player-account.js', sha256: playerAccountSha256, url: playerAccountUrl },
   cloudSaves: { file: 'cloud-saves.js', sha256: cloudSavesSha256, url: cloudSavesUrl },
@@ -451,7 +453,7 @@ fs.writeFileSync(path.join(output, 'source-inputs.json'), JSON.stringify({ diges
 fs.writeFileSync(path.join(output, 'pack-inventory.json'), JSON.stringify(pack, null, 2) + '\n');
 fs.writeFileSync(path.join(output, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 fs.writeFileSync(path.join(output, '.nojekyll'), '');
-console.log(JSON.stringify({ output, sourceCommit: commit, sourceInputSha256: source.digest, payloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, bootChunkFiles: boot?.files ?? 0, coreFiles: pack.count, fullFiles: content?.inventory.full.count ?? pack.count, deferredPacks: content?.manifest.packs.length ?? 0, excludedSourceBytes: manifest.excludedSourceBytes }, null, 2));
+console.log(JSON.stringify({ output, sourceCommit: commit, sourceInputSha256: source.digest, payloadBytes: siteBytes, logicalPayloadBytes, initialPayloadBytes, initialGzipPayloadBytes, initialBrotliPayloadBytes, bootChunkFiles: boot?.files ?? 0, coreFiles: pack.count, fullFiles: content?.inventory.full.count ?? pack.count, deferredPacks: content?.manifest.packs.length ?? 0, excludedSourceBytes: manifest.excludedSourceBytes }, null, 2));
 if (fixtureProcess) {
   const postprocessingFinishedAt = Date.now(), child = await fixtureProcess.completion;
   fs.writeFileSync(path.join(project, 'exports/verification/controller-fixture-process.json'), JSON.stringify({fixtureOverlapStartedAt, postprocessingFinishedAt, child, scope: 'Observed preparation overlap only; not browser acceptance.'}, null, 2)+'\n');
