@@ -113,7 +113,11 @@ function inlineBootPresentation() {
   if (html.split(tag).length !== 2) throw new Error('Expected one boot presentation placeholder');
   fs.writeFileSync(filename, html.replace(tag, () => `<script id="boot-intro" data-source-sha256="${sha256(source)}">${source}</script>`));
 }
+function usesExternalBootArt() {
+  return fs.readFileSync(path.join(project, 'web/index.html'), 'utf8').includes(bootArtPlaceholder);
+}
 function bootPresentationAssets() {
+  if (!usesExternalBootArt()) return [];
   const source = fs.readFileSync(path.join(project, bootArtSource));
   if (source.length < 12 || source.toString('ascii', 0, 4) !== 'RIFF' || source.toString('ascii', 8, 12) !== 'WEBP') throw new Error('Morning boot art must be a WebP image');
   const digest = sha256(source);
@@ -123,8 +127,12 @@ function bootPresentationAssets() {
 function copyBootPresentationAssets() {
   const filename = path.join(output, 'index.html');
   const html = fs.readFileSync(filename, 'utf8');
-  if (html.split(bootArtPlaceholder).length !== 2) throw new Error('Expected one morning boot art placeholder');
   const assets = bootPresentationAssets();
+  if (!assets.length) {
+    if (html.includes(bootArtPlaceholder)) throw new Error('Unexpected morning boot art placeholder in pure-code shell');
+    return;
+  }
+  if (html.split(bootArtPlaceholder).length !== 2) throw new Error('Expected one morning boot art placeholder');
   for (const asset of assets) {
     fs.mkdirSync(path.dirname(path.join(output, asset.file)), { recursive: true });
     fs.copyFileSync(path.join(project, asset.source), path.join(output, asset.file));
@@ -135,8 +143,13 @@ function verifyBootPresentationAssets(html) {
   const assets = bootPresentationAssets();
   if (html.includes(bootArtPlaceholder)) throw new Error('Unexpanded morning boot art placeholder');
   const references = [...html.matchAll(/[^\s"'<>()[\]{}]*morning_room[^\s"'<>()[\]{}]*\.webp(?:[?#][^\s"'<>()[\]{}]*)?/gi)].map(match => match[0]);
-  if (references.length !== 1 || references[0] !== assets[0].url) throw new Error('Morning boot art HTML reference must use its exact content-hashed URL');
   const actualFiles = walk(path.join(output, 'boot-art')).map(file => path.relative(output, file).split(path.sep).join('/'));
+  if (!assets.length) {
+    if (references.length !== 0) throw new Error('Pure-code boot shell must not reference morning_room WebP art');
+    if (actualFiles.length !== 0) throw new Error('Pure-code boot shell must not ship boot-art files');
+    return [];
+  }
+  if (references.length !== 1 || references[0] !== assets[0].url) throw new Error('Morning boot art HTML reference must use its exact content-hashed URL');
   if (JSON.stringify(actualFiles) !== JSON.stringify(assets.map(asset => asset.file))) throw new Error('Missing or unexpected browser-only boot art file');
   for (const asset of assets) {
     const filename = path.join(output, asset.file);
