@@ -71,6 +71,7 @@ function classify(name) {
   if (name.startsWith('ui_assets/fonts/') || name.startsWith('ui_assets/phone_icons/')) return 'core';
   if (!name.startsWith('assets/')) return null;
   if (name.startsWith('assets/native/campus_card/')) return 'core';
+  if (name.startsWith('assets/native/entry_morning/')) return 'core';
   if (name.startsWith('assets/audio/library-finals/')) return 'chapter2';
   if (/^assets\/audio\/(chapter4)\//.test(name)) return 'chapter4';
   if (/^assets\/audio\/(chapter3-qizhen|chapter3-interlude)\//.test(name)) return 'chapter35';

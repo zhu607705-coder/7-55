@@ -36,9 +36,11 @@ const limits = { siteBytes: 950_000_000, packBytes: 800_000_000, wasmBytes: 70_0
 const deliveryTools = ['tools/web_button_material.mjs', 'tools/build_web.mjs', 'tools/managed_validation_process.mjs', 'tools/build_panorama_tiles.mjs', 'tools/apply_texture_import_tiers.mjs', 'tools/texture_import_tiers.json', 'tools/convert_media.sh', 'tools/media_conversion_cache.cjs', 'tools/resource_import_cache.mjs', 'tools/plan_web_content.mjs', 'tools/partition_web_pack.mjs', 'tools/partition_web_pack.gd', 'tools/web_content_delivery.mjs', 'tools/web_prefetch_plan.json', 'tools/web_content_chunks.mjs', 'tools/web_content_packing.mjs', 'tools/web_story_content_policy.mjs', 'tools/web_boot_chunks.mjs', 'tools/web_audio_compat.mjs', 'tools/web_boot_typography.mjs', 'tools/web_precompress.mjs', 'tools/serve_web.mjs'];
 const bootArtSource = 'web/boot_art/morning_room.webp';
 const bootArtPlaceholder = '__755_BOOT_ART_MORNING_ROOM__';
+const bootArtPortraitSource = 'web/boot_art/morning_room_portrait.webp';
+const bootArtPortraitPlaceholder = '__755_BOOT_ART_MORNING_ROOM_PORTRAIT__';
 const stagePreviewDirectory = 'liangzhu-trailer';
 const stagePreviewFiles = ['index.html', 'poster.jpg', 'voiced.mp4', 'score.mp4'];
-const browserSources = [...stagePreviewFiles.map(file => `web/${stagePreviewDirectory}/${file}`), buttonMaterialSource, 'web/index.html', 'web/player-account.js', 'web/cloud-saves.js', 'web/content_loader.js', 'web/scene_orientation.js', 'web/boot_intro.js', 'web/boot_art/.gdignore', bootArtSource, ...bootTypographySources];
+const browserSources = [...stagePreviewFiles.map(file => `web/${stagePreviewDirectory}/${file}`), buttonMaterialSource, 'web/index.html', 'web/player-account.js', 'web/cloud-saves.js', 'web/content_loader.js', 'web/scene_orientation.js', 'web/boot_intro.js', 'web/boot_art/.gdignore', bootArtSource, bootArtPortraitSource, ...bootTypographySources];
 const appManifest = 'web/game-app.json';
 const appIcons = ['game-icon-192.png', 'game-icon-512.png'];
 browserSources.push(appManifest, ...appIcons.map(file => 'web/boot_art/' + file));
@@ -118,44 +120,54 @@ function usesExternalBootArt() {
 }
 function bootPresentationAssets() {
   if (!usesExternalBootArt()) return [];
-  const source = fs.readFileSync(path.join(project, bootArtSource));
-  if (source.length < 12 || source.toString('ascii', 0, 4) !== 'RIFF' || source.toString('ascii', 8, 12) !== 'WEBP') throw new Error('Morning boot art must be a WebP image');
-  const digest = sha256(source);
-  const file = `boot-art/morning_room.${digest}.webp`;
-  return [{ source: bootArtSource, file, url: file, bytes: source.length, sha256: digest }];
+  const htmlSource = fs.readFileSync(path.join(project, 'web/index.html'), 'utf8');
+  const specs = [{ source: bootArtSource, placeholder: bootArtPlaceholder, stem: 'morning_room' }];
+  if (htmlSource.includes(bootArtPortraitPlaceholder)) {
+    specs.push({ source: bootArtPortraitSource, placeholder: bootArtPortraitPlaceholder, stem: 'morning_room_portrait' });
+  }
+  return specs.map(spec => {
+    const source = fs.readFileSync(path.join(project, spec.source));
+    if (source.length < 12 || source.toString('ascii', 0, 4) !== 'RIFF' || source.toString('ascii', 8, 12) !== 'WEBP') throw new Error(`Morning boot art must be a WebP image: ${spec.source}`);
+    const digest = sha256(source);
+    const file = `boot-art/${spec.stem}.${digest}.webp`;
+    return { source: spec.source, placeholder: spec.placeholder, file, url: file, bytes: source.length, sha256: digest };
+  });
 }
 function copyBootPresentationAssets() {
   const filename = path.join(output, 'index.html');
-  const html = fs.readFileSync(filename, 'utf8');
+  let html = fs.readFileSync(filename, 'utf8');
   const assets = bootPresentationAssets();
   if (!assets.length) {
-    if (html.includes(bootArtPlaceholder)) throw new Error('Unexpected morning boot art placeholder in pure-code shell');
+    if (html.includes(bootArtPlaceholder) || html.includes(bootArtPortraitPlaceholder)) throw new Error('Unexpected morning boot art placeholder in pure-code shell');
     return;
   }
-  if (html.split(bootArtPlaceholder).length !== 2) throw new Error('Expected one morning boot art placeholder');
   for (const asset of assets) {
+    if (html.split(asset.placeholder).length !== 2) throw new Error(`Expected one placeholder for ${asset.placeholder}`);
     fs.mkdirSync(path.dirname(path.join(output, asset.file)), { recursive: true });
     fs.copyFileSync(path.join(project, asset.source), path.join(output, asset.file));
+    html = html.replace(asset.placeholder, () => asset.url);
   }
-  fs.writeFileSync(filename, html.replace(bootArtPlaceholder, () => assets[0].url));
+  fs.writeFileSync(filename, html);
 }
 function verifyBootPresentationAssets(html) {
   const assets = bootPresentationAssets();
-  if (html.includes(bootArtPlaceholder)) throw new Error('Unexpanded morning boot art placeholder');
-  const references = [...html.matchAll(/[^\s"'<>()[\]{}]*morning_room[^\s"'<>()[\]{}]*\.webp(?:[?#][^\s"'<>()[\]{}]*)?/gi)].map(match => match[0]);
-  const actualFiles = walk(path.join(output, 'boot-art')).map(file => path.relative(output, file).split(path.sep).join('/'));
+  if (html.includes(bootArtPlaceholder) || html.includes(bootArtPortraitPlaceholder)) throw new Error('Unexpanded morning boot art placeholder');
+  const references = [...html.matchAll(/[^\s"'<>()[\]{}]*morning_room[^\s"'<>()[\]{}]*\.webp(?:[?#][^\s"'<>()[\]{}]*)?/gi)].map(match => match[0]).sort();
+  const actualFiles = walk(path.join(output, 'boot-art')).map(file => path.relative(output, file).split(path.sep).join('/')).sort();
   if (!assets.length) {
     if (references.length !== 0) throw new Error('Pure-code boot shell must not reference morning_room WebP art');
     if (actualFiles.length !== 0) throw new Error('Pure-code boot shell must not ship boot-art files');
     return [];
   }
-  if (references.length !== 1 || references[0] !== assets[0].url) throw new Error('Morning boot art HTML reference must use its exact content-hashed URL');
-  if (JSON.stringify(actualFiles) !== JSON.stringify(assets.map(asset => asset.file))) throw new Error('Missing or unexpected browser-only boot art file');
+  const expectedUrls = assets.map(asset => asset.url).sort();
+  const expectedFiles = assets.map(asset => asset.file).sort();
+  if (JSON.stringify(references) !== JSON.stringify(expectedUrls)) throw new Error('Morning boot art HTML reference must use its exact content-hashed URL');
+  if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) throw new Error('Missing or unexpected browser-only boot art file');
   for (const asset of assets) {
     const filename = path.join(output, asset.file);
     if (fs.statSync(filename).size !== asset.bytes || fileSha256(filename) !== asset.sha256) throw new Error('Morning boot art differs from its exact source bytes');
   }
-  return assets;
+  return assets.map(({ placeholder: _placeholder, ...rest }) => rest);
 }
 function walk(directory) {
   if (!fs.existsSync(directory)) return [];
@@ -219,7 +231,7 @@ function validatePreset() {
 function validatePackEntries(entries, full = false) {
   assertTokenizedWebScripts(entries);
   assertStoryOnlyPackEntries(entries, campusPayloadIdentity(project));
-  if (entries.some(entry => /(?:^|\/)morning_room\.webp(?:\.import)?$/.test(entry.path) || entry.path.startsWith('.godot/imported/morning_room.webp-'))) throw new Error('Browser-only morning boot art leaked into a Godot resource pack');
+  if (entries.some(entry => /(?:^|\/)morning_room(?:_portrait)?\.webp(?:\.import)?$/.test(entry.path) || entry.path.startsWith('.godot/imported/morning_room'))) throw new Error('Browser-only morning boot art leaked into a Godot resource pack');
   if (entries.some(entry => entry.path === oversizedPanorama || entry.path === `${oversizedPanorama}.import` || entry.path.startsWith('.godot/imported/zijingang_campus_loop_panorama.png-'))) throw new Error('Oversized original panorama leaked into production instead of its lossless tiles');
   // Godot hashes the source resource path into the import name. Active layered
   // objects can share the basename of an excluded image.

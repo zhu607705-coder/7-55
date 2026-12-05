@@ -40,7 +40,7 @@ static func _grain(canvas: RID, rect: Rect2, unit: float, dark: bool = false) ->
 	var area := rect.grow(-4.0*unit)
 	if area.size.x <= 0.0 or area.size.y <= 0.0: return
 	var count := mini(180,maxi(12,roundi(area.get_area()/420.0)))
-	var color := Color(PAPER,0.06) if dark else Color(SOFT_INK,0.045)
+	var color := Color(PAPER,0.015) if dark else Color(SOFT_INK,0.045)
 	for i in count:
 		var px := fposmod(float(i)*0.61803398875+0.17,1.0)
 		var py := fposmod(float(i)*float(i+3)*0.41421356237+0.31,1.0)
