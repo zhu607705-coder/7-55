@@ -7,6 +7,7 @@ const layouts = {
   // One image contains four courses. Course offsets and stone tones repeat at the image edges.
   brick: { width: 1.2, depth: .6, columns: 4, rows: 4, joint: .005 },
   slab: { width: 3.6, depth: 1.8, columns: 4, rows: 4, joint: .008 },
+  plazaGranite: { width: 4.8, depth: 2.4, columns: 4, rows: 4, joint: .006, toneRange: .35 },
   courtStone: { width: 3.2, depth: 3.2, columns: 4, rows: 4, joint: .014, aligned: true },
   asphalt: { width: 1.6, depth: 1.6 },
   pebble: { width: .8, depth: .8 },
@@ -47,7 +48,7 @@ function pavingPixels(layout, size) {
         const pixel = (du < dv ? layout.width : layout.depth) / size;
         const coverage = Math.min(1, Math.max(0, .5 + (layout.joint / 2 - distance) / pixel));
         const bevel = Math.max(0, 1 - distance / (layout.joint + .003));
-        value = stone + grain * 3 - 38 * coverage - 5 * bevel;
+        value = 242 + (stone - 242) * (layout.toneRange ?? 1) + grain * 3 - 38 * coverage - 5 * bevel;
       }
       const i = (y * size + x) * 4;
       pixels[i] = pixels[i+1] = pixels[i+2] = Math.round(value);
@@ -62,7 +63,7 @@ export function pavingTexture(style) {
   const size = 256;
   const pixels = style === "pebble" ? pebblePixels(size) : pavingPixels(layouts[style], size);
   const texture = new T.DataTexture(pixels, size, size);
-  texture.name = { brick: "步道错缝砖", slab: "广场花岗岩板", courtStone: "西四内院方石铺地", asphalt: "连续路面细骨料", pebble: "南华园自然石子路" }[style];
+  texture.name = { brick: "步道错缝砖", slab: "广场花岗岩板", plazaGranite: "玉湖广场灰石铺面", courtStone: "西四内院方石铺地", asphalt: "连续路面细骨料", pebble: "南华园自然石子路" }[style];
   texture.colorSpace = T.SRGBColorSpace;
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
   texture.magFilter = T.LinearFilter;

@@ -18,7 +18,7 @@ const { outputFiles } = await require("esbuild").build({
       export { componentAtHit } from "./mesh-draft.js";
       export { expandComponents } from "./mesh-draft.js";
       export { walkSegments, reconstructGround, featureMeshes } from "./ground.js";
-      export { cycleSurface } from "./commute.js";
+      export { cycleSurface, ridingNetwork } from "./commute.js";
       export { refineWest } from "./district-west-models.js";
       export { westPlates } from "./district-west-survey.js";
       export { refineMidwest } from "./district-midwest-models.js";
@@ -37,7 +37,7 @@ const { outputFiles } = await require("esbuild").build({
   nodePaths: require.resolve.paths("three"),
 });
 const {
-  T, CampusWorld, CampusWalk, plan, expandComponents, walkSegments, reconstructGround, featureMeshes, cycleSurface, atlas, walkways, streetViews,
+  T, CampusWorld, CampusWalk, plan, expandComponents, walkSegments, reconstructGround, featureMeshes, cycleSurface, ridingNetwork, atlas, walkways, streetViews,
   buildEntranceBuilding, buildEntranceCourt, componentAtHit,
   westPlates, midwest, mideast, eastTracedWings, refineWest, refineMidwest, refineMideast, refineEast,
   yuhuPoint, yuhuRoofSeam, yuhuCourt,
@@ -189,8 +189,27 @@ ray.far = 25;
 assert.equal(ray.intersectObjects(halls, true).length, 0, "the shared plaza must be open to the sky");
 const courtPaths = graph.edges.filter(edge => edge.site === "yuhu-court");
 assert(courtPaths.length > 0, "the two venues must share a connected pedestrian approach");
+const through = walkways.sharedCyclePaths.find(ids => walkways.nodes[ids[0]].join(",") === yuhuCourt.westAnchor.join(","));
+assert(through, "west mouth must open onto the shared crossing");
+const crossNodes = new Set(through);
+for (const edge of courtPaths) {
+  assert.equal(ridingNetwork.links[edge.a].has(edge.b), crossNodes.has(edge.a) && crossNodes.has(edge.b),
+    "riders may cross the plaza, but the door and stair spurs are pedestrian only");
+}
+const doorGlass=halls[0].getObjectByName("广场入口双扇玻璃门");
+assert(doorGlass?.material.transparent && !doorGlass.material.depthWrite, "public door needs a view into the lobby");
 for (const edge of courtPaths) {
   const [start, end] = [0,1].map(t => graph.position([edge.a, edge.b, t]));
+  for(const [u,v,hw,hd] of yuhuCourt.treePits) {
+    const lo=yuhuPoint([u-hw,v-hd]), hi=yuhuPoint([u+hw,v+hd]);
+    const margin=.40; // body clearance outside the raised stone rim
+    const bounds=new T.Box3(new T.Vector3(lo.x-margin,-1,lo.z-margin),new T.Vector3(hi.x+margin,1,hi.z+margin));
+    const a=new T.Vector3(start[0],0,start[1]), b=new T.Vector3(end[0],0,end[1]);
+    const direction=b.clone().sub(a).normalize();
+    const hit=new T.Ray(a,direction).intersectBox(bounds,new T.Vector3());
+    assert(!bounds.containsPoint(a) && (!hit || hit.distanceTo(a)>a.distanceTo(b)),
+      "plaza route enters the raised tree bed at "+[u,v]+" on "+start+" → "+end);
+  }
   for (const height of [.85, 1.65]) {
     const a = new T.Vector3(start[0], height, start[1]), b = new T.Vector3(end[0], height, end[1]);
     ray.far = a.distanceTo(b);

@@ -8,7 +8,7 @@ import vectors from "./details/ground.json";
 import yuhuCourt from "./details/yuhu-forecourt.json";
 import planting from "./details/campus-planting.json";
 import physicsGarden from "./details/physics-garden.json";
-import { yuhuPoint } from "./yuhu-site.js";
+import { yuhuPoint, courtFloor } from "./yuhu-site.js";
 
 import { yangmingSpan } from "./yangming-bridge.js";
 import { gradeBreaks, roadHeight, roadProfile } from "./road-surface.js";
@@ -391,9 +391,9 @@ export function reconstructGround(world, key, area, at, plane) {
     plaza.site = "yuhu-court";
     plaza.note = "灰石铺面和红色嵌带从西侧进入两栋楼之间，穿过东侧檐廊可到玉石路。树池尺寸、铺地分缝为示意。";
     for (const ring of [yuhuCourt.court, yuhuCourt.eastApron])
-      add(plaza, 0xb4b6b1, polygon([ring.map(courtRaw)], plane, .255), "slab");
+      add(plaza, 0x989a98, polygon([ring.map(courtRaw)], plane, courtFloor), "plazaGranite");
     for (const band of yuhuCourt.redBands) {
-      add(plaza, 0xb77663, strip(band.map(p => yuhuPoint(p)), .94, .269));
+      add(plaza, 0x985d58, strip(band.map(p => yuhuPoint(p)), 1.85, courtFloor+.012));
     }
     addNorthWaterfront(at,register,add);
     const [west, north, scale] = physicsGarden.frameOrigin;

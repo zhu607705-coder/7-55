@@ -29,6 +29,9 @@ SUPPORTING_FILES = (
     'tools/build_walkways.py', 'tools/map_pavement.py', 'tools/flc_walkways.py', 'tools/yuhu_walkways.py',
     'tools/zijingang-boundary.json', 'tools/build_ground.py', 'tools/athletics.py',
     'tools/verify_athletics.py', 'tools/build_planting.py',
+    'yuhu-site.js', 'yuhu-dining.js', 'yuhu-masonry.js', 'yaokun-building.js',
+    'west-gardens.js', 'district-west-models.js', 'street-paving.js',
+    'tools/verify_yuhu_street.cjs', 'tools/verify_yuhu_crossing.cjs',
 )
 CREDITS = """浙江大学紫金港校园模型
 学校地图 https://map.zju.edu.cn/index
@@ -58,6 +61,7 @@ GROUND_TILES = {
     '西四内院方石铺地': (256, 256),
     '步道错缝砖': (256, 256),
     '广场花岗岩板': (256, 256),
+    '玉湖广场灰石铺面': (256, 256),
     '连续路面细骨料': (256, 256),
     '南华园自然石子路': (256, 256),
 }

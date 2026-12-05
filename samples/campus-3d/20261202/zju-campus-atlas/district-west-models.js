@@ -217,6 +217,7 @@ function bayIntervals(len,spacing,measure){
 function walls(d, part, entry, id, glass) {
   const {name,loops,h,rows,style,palette}=part;
   const balcony=style==="yinquan" || style==="weixue" || style==="yellow";
+  const courtDorm=["1149","1227","1218"].includes(id);
   const floor0=style==="bridge"?Math.max(.28,h-3.0):.28;
   const floorHeight=(h-floor0)/rows;
   for(const [index,loop] of loops.entries()){
@@ -270,6 +271,13 @@ function walls(d, part, entry, id, glass) {
       const doorBay=spans&&midX>=0?spans.findIndex(([a,b])=>entry.fraction*len>=a&&entry.fraction*len<=b):midX;
       const laboratoryWing=style==="heton" || style==="labLink";
       westElevation(d,part,i,index,len,panel,p,midX);
+      if(courtDorm) {
+        // In the campus photos the pale slab edges turn the corners, including the blind gables.
+        for(let r=1;r<=rows;r++) {
+          const y=floor0+r*floorHeight;
+          panel("白色楼板封边",0xd1c5b3,0,len,y-.15,y,-.11);
+        }
+      }
       if(laboratoryWing && len>10){
         panel("首层勒脚",0x827b71,0,len,floor0,floor0+.37,-.09);
         const level=floor0+floorHeight;
@@ -282,10 +290,11 @@ function walls(d, part, entry, id, glass) {
         const pierColor=style==="chengyue" && j%3===0 ? tone(shade,1.14) : shade;
         panel("贯通窗间柱",pierColor,x,left,floor0,h);
         panel("贯通窗间柱",pierColor,right,X,floor0,h);
-        const inset=balcony?.67:style==="vertical"?.45:.24;
+        const loggia=courtDorm && style==="yuhu" && len>14 && j!==doorBay;
+        const inset=loggia?1.02:balcony?.67:style==="vertical"?.45:.24;
         for(let r=0;r<rows;r++){
           const lo=floor0+r*floorHeight, hi=lo+floorHeight,door=r===0&&j===doorBay;
-          const sill=door?lo:lo+floorHeight*(balcony?.12:continuous?.18:.31),head=hi-Math.min(.45,floorHeight*.14);
+          const sill=door?lo:lo+floorHeight*(loggia?.035:balcony?.12:continuous?.18:.31),head=hi-Math.min(loggia?.20:.45,floorHeight*.14);
           const depth=door?.82:inset;
           if(!door)panel("窗下墙",shade,left,right,lo,sill);
           panel("窗过梁",style==="weixue"?0xa35c51:shade,left,right,head,hi);
@@ -307,6 +316,15 @@ function walls(d, part, entry, id, glass) {
           if(door || balcony || style==="chengyue"){
             const mid=(left+right)/2;
             panel("窗门中梃",0x838784,mid-.045,mid+.045,sill,head,depth-.035);
+          }
+          if(loggia){
+            const room=d.local(p);
+            room.box("内廊顶板阴面",0x6b6156,left,right,head-.08,head,0,depth);
+            if(r>0){
+              room.box("阳台实心下槛",0xa47c63,left,right,lo+.11,lo+.39,-.025,.18);
+              panel("金属阳台护栏上沿",0x625d55,left,right,lo+.94,lo+1.01,-.05);
+              for(let x=left+.12;x<right;x+=.31)panel("阳台栏杆",0x726b60,x,x+.035,lo+.38,lo+.94,-.028);
+            }
           }
           if(laboratoryWing && !door && right-left>1.35){
             const mid=(left+right)/2, board=d.local(p);
@@ -436,7 +454,10 @@ export function refineWest(f,group,context,world){
     // In the administrative hall and international college the IMAP illustration
     // compresses the elevation. Retain the recorded storeys and surveyed wall feet.
     const drawn=drop*map.unit/Math.SQRT1_2;
-    const h=(f.id==="1291"||f.id==="1205") && rows===f.floors ? rows*3.2 : drawn;
+    // The map draws tower crowns with much more vertical displacement than a residential
+    // storey: on 1149 the old projection made a five-floor low wing over 22 m high.
+    const courtHousing=["1149","1227","1218"].includes(f.id);
+    const h=courtHousing ? rows*3.05 : (f.id==="1291"||f.id==="1205") && rows===f.floors ? rows*3.2 : drawn;
     return {name,drop,rows,form,style,h,measures:new Map(),palette:palettes[style],
       loops:ringsOf(text).map(r=>r.map(p=>map.point(p,drop)))};
   });
@@ -453,7 +474,7 @@ export function refineWest(f,group,context,world){
   if(f.id==="1256")conferenceGarden(d,parts[0],map);
   d.finish(group,context,f);
   glass.finish(group,context,f);
-  group.userData.heightBasis=(f.id==="1291" || f.id==="1205") ? "mapped storeys x 3.2 m; wing contacts from IMAP" : "IMAP illustrated eave-to-plinth displacements";
+  group.userData.heightBasis=["1149","1227","1218"].includes(f.id) ? "校图楼翼，沿用模型层数；约 3.05 米住宅层高为街景比例估算，非测绘标高。" : (f.id==="1291" || f.id==="1205") ? "mapped storeys x 3.2 m; wing contacts from IMAP" : "IMAP illustrated eave-to-plinth displacements";
   group.userData.westSource="https://map.zju.edu.cn/index";
   group.userData.westWingNames=parts.map(p=>p.name);
   group.userData.westWingCount=parts.length;

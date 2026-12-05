@@ -338,8 +338,9 @@ export class CampusWalk {
       this.rideSpeed = 0;
       this.cameraLead.set(0, 0, 0);
       // Keep the rider close enough to read the pedals and face into the street.
+      const towardGallery = this.network.links[a].get(b).site === "yuhu-court" && Math.sin(heading) < 0;
       dir
-        .set(-0.66, 0.11, 0.90)
+        .set(towardGallery ? .52 : -.66, 0.11, 0.90)
         .normalize()
         .applyAxisAngle(up, heading);
       // The two close-up entries open already on the bike, looking towards the
@@ -470,8 +471,11 @@ export class CampusWalk {
     const [x,z] = this.network.position(cursor);
     const resume = riding && this.resumeCommuteAt &&
       Math.hypot(this.resumeCommuteAt[0] - x, this.resumeCommuteAt[1] - z) < .1;
+    // Lower the eye at the curb without turning the pedestrian to an unrelated compass bearing.
+    const gaze = !riding ? this.world.camera.getWorldDirection(new T.Vector3()).setY(0)
+      .normalize().multiplyScalar(8).add(originalFoot) : null;
     this.exit();
-    this.start(null, null, cursor, riding, "near", resume);
+    this.start(null, gaze, cursor, riding, "near", resume);
     this.saved = original;
     this.transferOffset = originalFoot.sub(this.actor.figure.position);
     this.actor.figure.position.add(this.transferOffset);
@@ -659,7 +663,7 @@ export class CampusWalk {
     }
     if (f.site === "east-dining-plaza")
       return this.riding ? null : this.network.nearest(point.x,point.z,18,e=>e.site===f.site);
-    if (f.site === "yuhu-court" && !this.riding) {
+    if (f.site === "yuhu-court") {
       return this.network.nearest(point.x, point.z, 10, edge => edge.site === "yuhu-court");
     }
     if (f.walkPath) {
@@ -678,6 +682,9 @@ export class CampusWalk {
       }
       return lane;
     }
+    if (!this.riding && f.id === "1150" && point.y < 3.3 &&
+        ["广场柱廊首层地面","廊前缓坡石带","内退门槛踏石","广场入口双扇玻璃门","广场门拉手","门扇窄边框"].includes(component || hit?.object.name))
+      return this.network.nearest(point.x, point.z, 4, edge => edge.site === "yuhu-court");
     if (!this.riding && onWestLabWalk(hit, component)) {
       return this.network.nearest(point.x, point.z, 5, edge => edge.site === westLabSite);
     }
@@ -1182,7 +1189,8 @@ export class CampusWalk {
       ? Math.min(4.1, Math.sqrt(2.7 / Math.max(.01, Math.abs(this.ridePose(this.rideStation).curvature)))) : Infinity;
     const uphill = clamp(this.rideGrade, 0, 0.16);
     const climbLimit = ridingSpeed * (1 - T.MathUtils.smoothstep(uphill, 0.008, 0.09) * 0.24);
-    const target = Math.min(this.rideEvents.speed(ridingSpeed), climbLimit, cornerSpeed, stoppingSpeed, bypassSpeed, pullingOver ? 3 : Infinity, limit?.speed ?? Infinity);
+    const sharedPlaza = this.network.links[this.cursor[0]].get(this.cursor[1]).site === "yuhu-court";
+    const target = Math.min(this.rideEvents.speed(ridingSpeed), sharedPlaza ? 3.2 : Infinity, climbLimit, cornerSpeed, stoppingSpeed, bypassSpeed, pullingOver ? 3 : Infinity, limit?.speed ?? Infinity);
     if (turning || this.rideTrack.shortTransfer) this.rideSpeed = Math.min(cornerSpeed, this.rideSpeed);
     this.rideSpeed += clamp(target - this.rideSpeed, -4.8 * dt, 3.8 * dt);
     let metres = dt * this.rideSpeed;

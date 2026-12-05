@@ -1,4 +1,4 @@
-import { yuhuPoint } from "./yuhu-site.js";
+import { yuhuPoint, courtFloor } from "./yuhu-site.js";
 import { RideCameraArm } from "./ride-camera.js";
 import { hetongCourt } from "./hetong-court.js";
 import { buildPhysicsGarden, gardenClear } from "./physics-garden.js";
@@ -47,6 +47,7 @@ import avenue from "./details/qiushi-avenue.json";
 import courts from "./details/marine-court-walls.json";
 import { pavingMaterial, pavingUVs } from "./street-paving.js";
 import { campusRoads } from "./road-surface.js";
+import { yuhuCrossingNodes } from "./facility-walkways.js";
 import riverRoad from "./details/flc-river-road.json";
 import { fromSurvey } from "./survey.js";
 import { northAvenueView, onNorthWater } from "./qiushi-north.js";
@@ -795,14 +796,21 @@ export class CampusWorld {
     const crossing = campusRoads.nearest(east.x, east.z, 8, edge => edge.site === "flc-riverbank");
     return { crossing, gaze: west };
   }
-  focusYuhuCourt() {
+  focusYuhuCourt(entry = "west") {
     const center = yuhuPoint(yuhuCourt.courtCenter, 6);
     const aspect = this.host.clientWidth / Math.max(1, this.host.clientHeight);
     this.viewAt(center, Math.max(105, 150 / Math.max(.25, aspect)),
       new T.Vector3(1, .72, -.07).normalize(), 520);
-    const start = yuhuPoint(yuhuCourt.westEntry);
-    const crossing = campusRoads.nearest(start.x, start.z, 8, edge => edge.site === "yuhu-court");
-    return { crossing, gaze: yuhuPoint(yuhuCourt.courtCenter, 2.6) };
+    const photo = entry === "photo";
+    const start = yuhuPoint(photo ? yuhuCourt.photo.station : yuhuCourt.westEntry);
+    // At Yushi Road, use the incoming plaza edge of the actual junction.
+    // A nearest-road search could start the rider along the main carriageway instead.
+    const crossing = entry === "east"
+      ? [yuhuCrossingNodes.at(-2), yuhuCrossingNodes.at(-1), 1]
+      : campusRoads.nearest(start.x, start.z, 8, edge => edge.site === "yuhu-court");
+    const gaze = yuhuPoint(photo ? yuhuCourt.photo.toward : [438,372], 2.6);
+    if(photo) gaze.y = courtFloor + 1.64 + gaze.clone().setY(0).distanceTo(start) * yuhuCourt.photo.rise;
+    return { crossing, gaze, horizontalFov: photo ? yuhuCourt.photo.horizontalFov : null };
   }
   focusPhysicsGarden() {
     const [west, north, scale] = physicsGarden.frameOrigin;

@@ -1,7 +1,7 @@
 // 尧坤楼 south of the Yuhu forecourt. All plan points share the dining hall's north-up frame.
 // The satellite roof and the school's oblique map resolve different features: a low service
 // deck inside the pitched perimeter, and four projecting hoods on the south elevation.
-import { Vector3 } from "three";
+import { Color, Vector3 } from "three";
 import { MeshDraft } from "./mesh-draft.js";
 import { yuhuPoint, yuhuRoofSeam } from "./yuhu-site.js";
 
@@ -76,9 +76,10 @@ function facade(d,i) {
     d.quad(name,color,p(l,low,off),p(r,low,off),p(r,high,off),p(l,high,off));
   function solid(name,color,l,r,low,high,front,back) {
     face(name,color,l,r,low,high,front);
+    const reveal = new Color(color).multiplyScalar(.48).getHex();
     d.quad(name,color,p(l,high,front),p(r,high,front),p(r,high,back),p(l,high,back));
-    d.quad(name,color,p(l,low,back),p(l,low,front),p(l,high,front),p(l,high,back));
-    d.quad(name,color,p(r,low,front),p(r,low,back),p(r,high,back),p(r,high,front));
+    d.quad(name,reveal,p(l,low,back),p(l,low,front),p(l,high,front),p(l,high,back));
+    d.quad(name,reveal,p(r,low,front),p(r,low,back),p(r,high,back),p(r,high,front));
     d.quad(name,color,p(l,low,back),p(r,low,back),p(r,low,front),p(l,low,front));
   }
   const plaza = i<=1, sidewalk = i===3;
@@ -88,34 +89,54 @@ function facade(d,i) {
   // recessed glazing resume beyond the end of the through passage in the adjacent hall.
   const lo = i===3 ? .35 : 0, hi = i===1 ? length-.35 : length;
   const base = plaza ? 3.36 : 2.87;
-  const frontage = sidewalk ? -1.75 : -.96;
-  face("檐下连续暗窗",plaza ? 0x353d40 : 0x3e4244,lo,hi,base,eave-.17,-.81);
-  face("首层后退玻璃门窗",0x344249,lo,hi,.32,base-.15,frontage);
+  const frontage = sidewalk ? -1.75 : plaza ? -.72 : -.96;
+  face("檐下连续暗窗",plaza ? 0x293335 : 0x3e4244,lo,hi,base,eave-.17,plaza ? -.63 : -.81);
+  const opening=1.74;
+  const panes=northEntry ? [[lo,doorCentre-opening],[doorCentre+opening,hi]] : [[lo,hi]];
+  for(const [l,r] of panes) face("首层后退玻璃门窗",0x344249,l,r,.32,base-.15,frontage);
   face("窗内细框带",0x535e5e,lo,hi,base+2.85,base+2.93,-.79);
   face("窗内细框带",0x535e5e,lo,hi,base+4.95,base+5.03,-.79);
-  solid("石材低窗台",0x787873,lo,hi,.22,.43,frontage+.12,frontage);
+  for(const [l,r] of panes) solid("石材低窗台",0x787873,l,r,.22,.43,frontage+.12,frontage);
   solid("砖与石的分界挑沿",plaza?0xa29b90:0x95694f,lo,hi,base-.15,base+.08,-.44,-.99);
   const n = Math.max(2,Math.round(length / (plaza ? 1.62 : 1.91)));
   const spacing = length/n;
   for (let k=0;k<n;k++) {
     const s=(k+.5)*spacing;
     const color=[0xa56952,0xa76b55,0x9d614c,0xac7057][k%4];
-    solid("通高竖向砖肋",color,s-.43,s+.43,base+.06,eave-.15,-.34,-.82);
-    if (!(northEntry && Math.abs(s-doorCentre) < 4.55)) {
-      const hw = plaza ? .36 : .24;
-      solid(plaza?"广场灰石深窗框":"首层砖柱与壁柱",plaza?0x979a97:0x92654f,
-        s-hw,s+hw,.27,base-.14,sidewalk?-.39:-.50,frontage-.01);
+    const hw=plaza ? .32 : .43;
+    solid("通高竖向砖肋",color,s-hw,s+hw,base+.06,eave-(plaza?1.03:.15),plaza?-.45:-.34,plaza?-.67:-.82);
+    if (!(northEntry && Math.abs(s-doorCentre) < opening+.26)) {
+      const hw = plaza ? .42 : .24;
+      solid(plaza?"广场灰石深窗框":"首层砖柱与壁柱",plaza?0x807f7a:0x92654f,
+        s-hw,s+hw,.27,base-.14,sidewalk?-.39:plaza?-.52:-.50,frontage-.01);
+    }
+  }
+  if(plaza) {
+    solid("檐底阴影收边",0x525a59,lo,hi,eave-.24,eave-.12,-.48,-.82);
+    for(const y of [base+1.87,base+3.67]) {
+      face("砖肋后横窗档",0x707d7d,lo,hi,y,y+.09,-.60);
+    }
+    // Shadow joints split the stone base without drawing a black grid on the whole elevation.
+    for (let k=0;k<n;k++) {
+      const s=(k+.5)*spacing;
+      if(northEntry && Math.abs(s-doorCentre)<opening+.26) continue;
+      for(const y of [1.12,2.02,2.92]) face("石柱横向分缝",0x656560,s-.42,s+.42,y,y+.016,-.514);
     }
   }
   if (northEntry) {
     const s=doorCentre;
-    face("临广场玻璃门",0x445a61,s-4.45,s+4.45,.32,base-.62,-.84);
-    for (const off of [-4.4,-2.47,-.89,.89,2.47,4.4]) {
-      solid("首层店面黑色门梃",0x303434,s+off-.044,s+off+.044,.32,base-.62,-.71,-.86);
+    face("临广场玻璃门",0x3d5157,s-opening,s+opening,.32,base-.46,-1.16);
+    for (const side of [-1,1]) {
+      const jamb=s+side*opening;
+      solid("石材门洞返边",0x85837a,jamb-.12,jamb+.12,.27,base-.42,-.43,-1.20);
+      solid("双扇门拉手",0xaab2ab,s+side*.13-.024,s+side*.13+.024,1.05,1.64,-1.001,-1.14);
     }
-    solid("门楣墨绿色横匾",0x43665c,s-4.57,s+4.57,base-.63,base-.14,-.37,-.97);
-    face("门楣上沿",0x939892,s-4.57,s+4.57,base-.21,base-.14,-.35);
-    solid("入口石门槛",0xb3ada1,s-4.52,s+4.52,.25,.33,-.26,-1.06);
+    for (const off of [-1.69,-.89,0,.89,1.69]) {
+      solid("首层店面黑色门梃",0x303434,s+off-.044,s+off+.044,.32,base-.46,-1.09,-1.17);
+    }
+    solid("门楣墨绿色横匾",0x43665c,s-1.88,s+1.88,base-.46,base-.14,-.37,-.97);
+    face("门楣上沿",0x939892,s-1.88,s+1.88,base-.21,base-.14,-.35);
+    solid("入口石门槛",0xb3ada1,s-1.86,s+1.86,.25,.33,-.26,-1.22);
   }
 
   if (i===4 || i===5) {

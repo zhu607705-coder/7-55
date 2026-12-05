@@ -632,6 +632,12 @@ function toggleWalk(riding = false, initialStop = "near", guided = !selected && 
       $("hint").textContent = $("walkStatus").textContent;
       return;
     }
+    if(!riding && gaze && streetEntry.horizontalFov) {
+      // Preserve the pictured horizontal angle in landscape; a phone keeps its usual walk lens.
+      const camera=world.camera, a=camera.aspect;
+      if(a>=1) camera.fov=2*Math.atan(Math.tan(streetEntry.horizontalFov*Math.PI/360)/a)*180/Math.PI;
+      walk.facePoint(gaze.toArray());
+    }
     world.select(null);
   }
   updateTravelControls();
@@ -943,8 +949,9 @@ else if (entry.get("view") === "flc-river-road" && world && key === "zjg") {
   streetEntry = world.focusFlcRiverRoad();
   roadStart = streetEntry.crossing;
 }
-else if (entry.get("view") === "yuhu-court" && world && key === "zjg") {
-  streetEntry = world.focusYuhuCourt();
+else if (["yuhu-court","yuhu-east","yuhu-photo"].includes(entry.get("view")) && world && key === "zjg") {
+  const photo = entry.get("view") === "yuhu-photo" && entry.get("activity") === "street";
+  streetEntry = world.focusYuhuCourt(photo ? "photo" : entry.get("view") === "yuhu-east" ? "east" : "west");
   roadStart = streetEntry.crossing;
 }
 else if (entry.get("view") === "physics-garden" && world && key === "zjg") {

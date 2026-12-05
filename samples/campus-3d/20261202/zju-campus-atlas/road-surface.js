@@ -1,3 +1,4 @@
+import { yuhuSurfaceHeight } from "./yuhu-site.js";
 import { yangmingLevel, yangmingSpan } from "./yangming-bridge.js";
 import { teachingLane } from "./east-teaching-street.js";
 import { flcFootHeight } from "./flc-road-height.js";
@@ -152,6 +153,7 @@ export function roadHeight(a, b, t, profile) {
     // Two stone courses on either side of the open central bay.
     return northDistance <= 1.73 ? .585 : northDistance <= 2.01 ? .395 : profile.height;
   }
+  if (profile.site === "yuhu-court") return yuhuSurfaceHeight(...campusRoads.position([a, b, t]));
   if (profile.site === "flc-forecourt") return flcFootHeight(...campusRoads.position([a, b, t]));
   const crossing = profile.site !== "qiushi-avenue" && avenueApproach(a, b);
   const atCrossing = crossing ? profile.height + (avenueUnderlap - profile.height) * avenueGrade(crossing, t) : profile.height;

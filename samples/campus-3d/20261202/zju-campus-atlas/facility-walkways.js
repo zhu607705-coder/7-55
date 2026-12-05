@@ -1,5 +1,6 @@
 // Extend the surveyed campus graph at existing vertices. Retain every original
 // node/edge index so saved approaches and the bicycle-only network still agree.
+import yuhuCourt from "./details/yuhu-forecourt.json";
 import eastDiningPlaza from "./details/east-dining-plaza.json";
 import { registerTeachingStreet } from "./east-teaching-street.js";
 import { addFrontagePaths } from "./frontage-paths.js";
@@ -17,6 +18,13 @@ export const walkways = {
   places: { ...base.places },
 };
 const nodes = new Map(walkways.nodes.map((xz, i) => [xz.join(","), i]));
+// Only the cross-plaza passage is shared. The separate vestibule and stair
+// approaches in the same survey stay in the pedestrian network.
+const yuhuWest = nodes.get(yuhuCourt.westAnchor.join(","));
+export const yuhuCrossingNodes = base.roads.find(([, , site, ids]) =>
+  site === "yuhu-court" && ids[0] === yuhuWest)[3];
+walkways.sharedCyclePaths.push(yuhuCrossingNodes);
+
 function addApproach(route) {
   const key = (p) => p.join(",");
   if (
@@ -94,3 +102,13 @@ for (const [id,{path,point}] of Object.entries(precinct.landmarkStops))
 addApproach({name:"bifeng-forecourt",type:"pedestrian",points:[
   [-112.66,-682.353],[-112.94,-690.96],[-114.70,-700.29],[-115.25,-702.35],
 ]});
+
+// Walk along the open stone in front of the planters. Join the shared crossing
+// at both ends and the existing doorway approach midway; bicycles stay in the square.
+const [west, north, step] = yuhuCourt.frameOrigin;
+for (const line of [yuhuCourt.treeWalk, [yuhuCourt.photo.branch, yuhuCourt.photo.station]]) {
+  const points = line.map(([u, v]) => [
+    Number((west + step*u).toFixed(3)), Number((-north + step*v).toFixed(3)),
+  ]);
+  addApproach({name:"yuhu-court", type:"pedestrian", points});
+}
